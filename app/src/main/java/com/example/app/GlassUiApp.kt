@@ -1,5 +1,9 @@
 package com.example.app
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -22,10 +26,13 @@ import com.example.controlcenter.ControlCenterOverlay
 import com.example.controlcenter.ControlCenterViewModel
 import com.example.controlcenter.GlassKeepAliveService
 import com.example.core.di.AppContainer
+import com.example.core.ui.IslandDestination
 import com.example.launcher.LauncherScreen
 import com.example.launcher.LauncherViewModel
+import com.example.lockscreen.GlassPinKeypadScreen
 import com.example.lockscreen.LockScreenContent
 import com.example.lockscreen.LockScreenViewModel
+import com.example.ui.theme.FlowMotion
 import com.example.ui.theme.GlassUITheme
 
 object GlassRoutes {
@@ -33,6 +40,7 @@ object GlassRoutes {
     const val SETTINGS = "settings"
     const val ONBOARDING = "onboarding"
     const val LOCK_PREVIEW = "lock_preview"
+    const val PIN_SETUP = "pin_setup"
 }
 
 @Composable
@@ -43,7 +51,7 @@ fun GlassUiApp(
     val context = LocalContext.current
     val navController = rememberNavController()
 
-    val settingsVm = remember(container) { SettingsViewModel(container.settingsRepository) }
+    val settingsVm = remember(container) { SettingsViewModel(container.settingsRepository, container.pinManager) }
     val launcherVm = remember(container) { LauncherViewModel(container.appRepository, container.settingsRepository) }
     val controlVm = remember(container) { ControlCenterViewModel(container.systemController) }
     val lockVm = remember(container) { LockScreenViewModel(container.settingsRepository, container.systemController) }
@@ -55,6 +63,31 @@ fun GlassUiApp(
     val lockState by lockVm.uiState.collectAsStateWithLifecycle()
 
     var showControlCenter by remember { mutableStateOf(initialOpenControlCenter) }
+    var showPreviewPinPad by remember { mutableStateOf(false) }
+
+    val navigateIsland: (IslandDestination) -> Unit = { dest ->
+        when (dest) {
+            IslandDestination.HOME -> {
+                showControlCenter = false
+                navController.navigate(GlassRoutes.LAUNCHER) {
+                    popUpTo(GlassRoutes.LAUNCHER) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+            IslandDestination.CONTROLS -> {
+                controlVm.refresh()
+                showControlCenter = true
+            }
+            IslandDestination.STYLE -> {
+                showControlCenter = false
+                navController.navigate(GlassRoutes.SETTINGS) { launchSingleTop = true }
+            }
+            IslandDestination.SETUP -> {
+                showControlCenter = false
+                navController.navigate(GlassRoutes.ONBOARDING) { launchSingleTop = true }
+            }
+        }
+    }
 
     LaunchedEffect(initialOpenControlCenter) {
         if (initialOpenControlCenter) {
@@ -63,7 +96,6 @@ fun GlassUiApp(
         }
     }
 
-    // Start keep-alive foreground service only when lock screen module is actively enabled
     LaunchedEffect(settings.lockScreenEnabled, settings.safeModeLockedOff) {
         if (settings.lockScreenEnabled && !settings.safeModeLockedOff) {
             GlassKeepAliveService.start(context)
@@ -86,14 +118,21 @@ fun GlassUiApp(
 
     GlassUITheme(
         themeMode = settings.themeMode,
-        accentColor = settings.accent.color,
+        accentColor = settings.resolvedAccentColor,
         blurStrength = settings.blurStrength,
-        cornerRadiusDp = settings.cornerRadiusDp
+        transparency = settings.glassTransparency,
+        cornerRadiusDp = settings.cornerRadiusDp,
+        reduceEffects = settings.reduceEffects,
+        easyMode = settings.easyMode
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
-                startDestination = GlassRoutes.LAUNCHER
+                startDestination = GlassRoutes.LAUNCHER,
+                enterTransition = { fadeIn() + scaleIn(initialScale = 0.96f, animationSpec = FlowMotion.snappySpring()) },
+                exitTransition = { fadeOut() + scaleOut(targetScale = 1.02f, animationSpec = FlowMotion.snappySpring()) },
+                popEnterTransition = { fadeIn() + scaleIn(initialScale = 0.96f, animationSpec = FlowMotion.snappySpring()) },
+                popExitTransition = { fadeOut() + scaleOut(targetScale = 0.95f, animationSpec = FlowMotion.snappySpring()) }
             ) {
                 composable(GlassRoutes.LAUNCHER) {
                     LauncherScreen(
@@ -111,13 +150,17 @@ fun GlassUiApp(
                         onOpenFolder = launcherVm::openFolder,
                         onSetDrawerOpen = launcherVm::setDrawerOpen,
                         onSearchChange = launcherVm::setSearchQuery,
+                        onSelectWallpaperPreset = settingsVm::setHomeWallpaperPreset,
                         onOpenControlCenter = {
                             controlVm.refresh()
                             showControlCenter = true
                         },
+                        onNavigateIsland = navigateIsland,
                         onOpenSettings = { navController.navigate(GlassRoutes.SETTINGS) },
-                        onOpenPermissions = { navController.navigate(GlassRoutes.ONBOARDING) },
-                        onOpenLockPreview = { navController.navigate(GlassRoutes.LOCK_PREVIEW) }
+                        onOpenLockPreview = {
+                            showPreviewPinPad = false
+                            navController.navigate(GlassRoutes.LOCK_PREVIEW)
+                        }
                     )
                 }
 
@@ -126,26 +169,42 @@ fun GlassUiApp(
                         settings = settings,
                         toastMessage = toastMsg,
                         onBack = { navController.popBackStack() },
+                        onNavigateIsland = navigateIsland,
                         onOpenOnboarding = { navController.navigate(GlassRoutes.ONBOARDING) },
-                        onOpenLockPreview = { navController.navigate(GlassRoutes.LOCK_PREVIEW) },
+                        onOpenLockPreview = {
+                            showPreviewPinPad = false
+                            navController.navigate(GlassRoutes.LOCK_PREVIEW)
+                        },
+                        onOpenPinSetup = { navController.navigate(GlassRoutes.PIN_SETUP) },
+                        onRemoveAppPin = settingsVm::removeAppPin,
+                        onBiometricToggle = settingsVm::setBiometricForAppPin,
                         onOpenControlCenter = {
                             controlVm.refresh()
                             showControlCenter = true
                         },
                         onThemeModeChange = settingsVm::setThemeMode,
+                        onDynamicColorToggle = settingsVm::setDynamicWallpaperColor,
                         onAccentChange = settingsVm::setAccent,
                         onBlurChange = settingsVm::setBlurStrength,
+                        onTransparencyChange = settingsVm::setGlassTransparency,
                         onCornerRadiusChange = settingsVm::setCornerRadius,
+                        onReduceEffectsToggle = settingsVm::setReduceEffects,
+                        onEasyModeToggle = settingsVm::setEasyMode,
                         onTileDensityChange = settingsVm::setTileDensity,
+                        onResetTileOrder = settingsVm::resetTileOrder,
                         onIconShapeChange = settingsVm::setIconShape,
                         onHomeWallpaperPreset = settingsVm::setHomeWallpaperPreset,
-                        onHomeCustomWallpaper = settingsVm::setHomeCustomWallpaper,
+                        onHomeCustomWallpaper = { uri -> settingsVm.setHomeCustomWallpaper(context, uri) },
                         onLockWallpaperPreset = settingsVm::setLockWallpaperPreset,
                         onLockCustomWallpaper = settingsVm::setLockCustomWallpaper,
                         onApplySystemLockWallpaper = { settingsVm.applyLockWallpaperToSystem(context) },
                         onLockDepthBlurChange = settingsVm::setLockDepthBlur,
+                        onLockClockStyleChange = settingsVm::setLockClockStyle,
                         onLockClockWeightChange = settingsVm::setLockClockWeight,
                         onLockClockColorChange = settingsVm::setLockClockColor,
+                        onShowFlowPillToggle = settingsVm::setShowFlowPill,
+                        onShowScamTipToggle = settingsVm::setShowScamSafetyTip,
+                        onShowSmartSuggestionsToggle = settingsVm::setShowSmartSuggestions,
                         onModuleToggle = settingsVm::setModuleEnabled,
                         onWidgetToggle = settingsVm::setWidgetVisibility,
                         onUnhidePackage = settingsVm::unhidePackage,
@@ -168,14 +227,52 @@ fun GlassUiApp(
                 }
 
                 composable(GlassRoutes.LOCK_PREVIEW) {
-                    LockScreenContent(
-                        state = lockState,
-                        isPreviewMode = true,
-                        onToggleFlashlight = lockVm::toggleFlashlight,
-                        onOpenCamera = lockVm::openCamera,
-                        onDismissNotification = lockVm::dismissNotification,
-                        onClearAll = lockVm::clearAllNotifications,
-                        onSwipeUnlock = { navController.popBackStack() }
+                    if (showPreviewPinPad && settings.appPinEnabled) {
+                        GlassPinKeypadScreen(
+                            title = "GlassUI PIN",
+                            subtitle = "Preview keypad • FLAG_SECURE active",
+                            wallpaperId = settings.lockWallpaperId,
+                            customWallpaperUri = settings.lockCustomWallpaperUri,
+                            biometricEnabled = settings.biometricForAppPin,
+                            isSetupMode = false,
+                            pinManager = container.pinManager,
+                            onAuthenticated = {
+                                showPreviewPinPad = false
+                                navController.popBackStack()
+                            },
+                            onCancel = { showPreviewPinPad = false }
+                        )
+                    } else {
+                        LockScreenContent(
+                            state = lockState,
+                            isPreviewMode = true,
+                            onToggleFlashlight = lockVm::toggleFlashlight,
+                            onOpenCamera = lockVm::openCamera,
+                            onDismissNotification = lockVm::dismissNotification,
+                            onClearAll = lockVm::clearAllNotifications,
+                            onSwipeUnlock = {
+                                if (settings.appPinEnabled) showPreviewPinPad = true
+                                else navController.popBackStack()
+                            },
+                            onMediaPlayPause = lockVm::toggleMediaPlayPause,
+                            onMediaNext = lockVm::skipMediaNext,
+                            onDismissScamTip = lockVm::hideScamSafetyTip
+                        )
+                    }
+                }
+
+                composable(GlassRoutes.PIN_SETUP) {
+                    GlassPinKeypadScreen(
+                        title = "Set GlassUI PIN",
+                        subtitle = "Choose 4–6 digits (separate from phone PIN)",
+                        wallpaperId = settings.homeWallpaperId,
+                        customWallpaperUri = settings.homeCustomWallpaperUri,
+                        biometricEnabled = false,
+                        isSetupMode = true,
+                        pinManager = container.pinManager,
+                        onPinSaved = settingsVm::showMessage,
+                        onAuthenticated = { navController.popBackStack() },
+                        onCancel = { navController.popBackStack() }
                     )
                 }
             }
@@ -184,6 +281,8 @@ fun GlassUiApp(
                 visible = showControlCenter,
                 state = controlState,
                 tileDensity = settings.tileDensity,
+                tileOrder = settings.tileOrder,
+                onTileOrderChange = settingsVm::setTileOrder,
                 onWifi = controlVm::onWifiClicked,
                 onBluetooth = controlVm::onBluetoothClicked,
                 onAirplane = controlVm::onAirplaneClicked,

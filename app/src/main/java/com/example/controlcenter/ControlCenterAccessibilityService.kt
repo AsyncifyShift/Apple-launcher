@@ -27,7 +27,7 @@ class ControlCenterAccessibilityService : AccessibilityService() {
     private var edgeHandleView: View? = null
     private var overlayWindowManager: OverlayWindowManager? = null
     private var serviceScope: CoroutineScope? = null
-    private var settingsState = MutableStateFlow(GlassSettings())
+    private val settingsState = MutableStateFlow(GlassSettings())
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -80,13 +80,22 @@ class ControlCenterAccessibilityService : AccessibilityService() {
             val state by vm.state.collectAsState()
             GlassUITheme(
                 themeMode = settings.themeMode,
-                accentColor = settings.accent.color,
+                accentColor = settings.resolvedAccentColor,
                 blurStrength = settings.blurStrength,
-                cornerRadiusDp = settings.cornerRadiusDp
+                transparency = settings.glassTransparency,
+                cornerRadiusDp = settings.cornerRadiusDp,
+                reduceEffects = settings.reduceEffects,
+                easyMode = settings.easyMode
             ) {
                 ControlCenterPanelContent(
                     state = state,
                     tileDensity = settings.tileDensity,
+                    tileOrder = settings.tileOrder,
+                    onTileOrderChange = { newOrder ->
+                        serviceScope?.launch {
+                            container.settingsRepository.updateTileOrder(newOrder)
+                        }
+                    },
                     onWifi = vm::onWifiClicked,
                     onBluetooth = vm::onBluetoothClicked,
                     onAirplane = vm::onAirplaneClicked,

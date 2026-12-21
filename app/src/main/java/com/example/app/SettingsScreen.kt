@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Shield
@@ -54,12 +55,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.data.ClockWeightStyle
 import com.example.core.data.GlassAccent
@@ -67,11 +71,15 @@ import com.example.core.data.GlassModule
 import com.example.core.data.GlassSettings
 import com.example.core.data.GlassThemeMode
 import com.example.core.data.IconShapeStyle
+import com.example.core.data.LockClockStyle
 import com.example.core.data.TileLayoutDensity
 import com.example.core.data.WallpaperPreset
+import com.example.core.ui.FloatingIslandNavBar
 import com.example.core.ui.GlassCard
 import com.example.core.ui.GlassSectionTitle
+import com.example.core.ui.IslandDestination
 import com.example.core.ui.WallpaperBackground
+import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.theme.SignalActiveAmber
 import kotlin.math.roundToInt
@@ -81,14 +89,23 @@ fun SettingsScreen(
     settings: GlassSettings,
     toastMessage: String?,
     onBack: () -> Unit,
+    onNavigateIsland: (IslandDestination) -> Unit,
     onOpenOnboarding: () -> Unit,
     onOpenLockPreview: () -> Unit,
+    onOpenPinSetup: () -> Unit,
+    onRemoveAppPin: () -> Unit,
+    onBiometricToggle: (Boolean) -> Unit,
     onOpenControlCenter: () -> Unit,
     onThemeModeChange: (GlassThemeMode) -> Unit,
+    onDynamicColorToggle: (Boolean) -> Unit,
     onAccentChange: (GlassAccent) -> Unit,
     onBlurChange: (Float) -> Unit,
+    onTransparencyChange: (Float) -> Unit,
     onCornerRadiusChange: (Float) -> Unit,
+    onReduceEffectsToggle: (Boolean) -> Unit,
+    onEasyModeToggle: (Boolean) -> Unit,
     onTileDensityChange: (TileLayoutDensity) -> Unit,
+    onResetTileOrder: () -> Unit,
     onIconShapeChange: (IconShapeStyle) -> Unit,
     onHomeWallpaperPreset: (WallpaperPreset) -> Unit,
     onHomeCustomWallpaper: (android.net.Uri) -> Unit,
@@ -96,8 +113,12 @@ fun SettingsScreen(
     onLockCustomWallpaper: (android.net.Uri) -> Unit,
     onApplySystemLockWallpaper: () -> Unit,
     onLockDepthBlurChange: (Float) -> Unit,
+    onLockClockStyleChange: (LockClockStyle) -> Unit,
     onLockClockWeightChange: (ClockWeightStyle) -> Unit,
     onLockClockColorChange: (Long) -> Unit,
+    onShowFlowPillToggle: (Boolean) -> Unit,
+    onShowScamTipToggle: (Boolean) -> Unit,
+    onShowSmartSuggestionsToggle: (Boolean) -> Unit,
     onModuleToggle: (GlassModule, Boolean) -> Unit,
     onWidgetToggle: (Boolean?, Boolean?, Boolean?) -> Unit,
     onUnhidePackage: (String) -> Unit,
@@ -109,30 +130,15 @@ fun SettingsScreen(
     val palette = tokens.palette
     var showOemTips by remember { mutableStateOf(false) }
 
-    val homePhotoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
+    val homePhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             onHomeCustomWallpaper(uri)
         }
     }
-
-    val lockPhotoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
+    val lockPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             onLockCustomWallpaper(uri)
         }
     }
@@ -141,7 +147,7 @@ fun SettingsScreen(
         WallpaperBackground(
             presetId = settings.homeWallpaperId,
             customUri = settings.homeCustomWallpaperUri,
-            blurStrength = 0.52f,
+            blurStrength = if (settings.reduceEffects) 0f else 0.55f,
             scrimAlpha = if (palette.isDark) 0.42f else 0.28f
         )
 
@@ -154,28 +160,16 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = palette.contentPrimary
-                    )
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = palette.contentPrimary)
                 }
-                Text(
-                    text = "GlassUI Studio",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.contentPrimary
-                )
+                Text("GlassUI Studio", style = MaterialTheme.typography.titleMedium, color = palette.contentPrimary)
                 IconButton(onClick = onOpenControlCenter) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = stringResource(R.string.cd_open_control_center),
-                        tint = palette.contentPrimary
-                    )
+                    Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.cd_open_control_center), tint = palette.contentPrimary)
                 }
             }
 
@@ -188,58 +182,56 @@ fun SettingsScreen(
             ) {
                 if (!toastMessage.isNullOrBlank()) {
                     GlassCard(elevated = true, contentPadding = 12.dp, onClick = onClearToast) {
+                        Text(text = toastMessage, style = MaterialTheme.typography.bodyMedium, color = tokens.accentColor)
+                    }
+                }
+
+                // Live Interactive Preview of Blur, Transparency, Radius & Clock Style
+                GlassCard(elevated = true, activeGlow = true, contentPadding = 18.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Text(
-                            text = toastMessage,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "LIVE LUMINOUS PREVIEW • ${settings.lockClockStyle.label.uppercase()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.contentSecondary
+                        )
+                        val previewStyle = MaterialTheme.typography.displayMedium.copy(
+                            fontFamily = InterFontFamily,
+                            fontSize = 48.sp,
+                            fontWeight = FontWeight(settings.lockClockWeight.numericWeight),
+                            drawStyle = if (settings.lockClockStyle == LockClockStyle.OUTLINED) Stroke(width = 3f) else null
+                        )
+                        Text("10:42", style = previewStyle, color = Color(settings.lockClockColorHex))
+                        Text(
+                            text = "Blur ${(settings.blurStrength * 100).roundToInt()}%  •  Alpha ${((1f - settings.glassTransparency) * 100).roundToInt()}%  •  Radius ${settings.cornerRadiusDp.roundToInt()}dp",
+                            style = MaterialTheme.typography.labelSmall,
                             color = tokens.accentColor
                         )
                     }
                 }
 
-                // Safe-mode alert banner if activated
                 if (settings.safeModeLockedOff) {
                     GlassCard(elevated = true, contentPadding = 14.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Safe-Mode Escape Active",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = SignalActiveAmber
-                            )
-                            Text(
-                                text = "Custom Lock Screen was disabled via volume-button escape or settings.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.contentSecondary
-                            )
-                            TextButton(onClick = onClearSafeMode) {
-                                Text("Reset Safe Mode", color = tokens.accentColor)
-                            }
+                            Text("Safe-Mode Escape Active", style = MaterialTheme.typography.titleSmall, color = SignalActiveAmber)
+                            Text("Custom Lock Screen was disabled via volume-button escape or settings.", style = MaterialTheme.typography.bodyMedium, color = palette.contentSecondary)
+                            TextButton(onClick = onClearSafeMode) { Text("Reset Safe Mode", color = tokens.accentColor) }
                         }
                     }
                 }
 
-                // Quick Actions Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    GlassCard(
-                        onClick = onOpenOnboarding,
-                        elevated = true,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = 12.dp
-                    ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassCard(onClick = onOpenOnboarding, elevated = true, modifier = Modifier.weight(1f), contentPadding = 12.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Shield, contentDescription = null, tint = tokens.accentColor, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Permissions", style = MaterialTheme.typography.labelLarge, color = palette.contentPrimary)
                         }
                     }
-                    GlassCard(
-                        onClick = onOpenLockPreview,
-                        elevated = true,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = 12.dp
-                    ) {
+                    GlassCard(onClick = onOpenLockPreview, elevated = true, modifier = Modifier.weight(1f), contentPadding = 12.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Lock, contentDescription = null, tint = tokens.accentColor, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -248,56 +240,31 @@ fun SettingsScreen(
                     }
                 }
 
-                // Modules Enable/Disable
-                GlassSectionTitle("Modules")
-                GlassCard(elevated = true, contentPadding = 14.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ModuleSwitchRow(
-                            title = "Launcher Home",
-                            subtitle = "Grid, dock, folders, search, widgets",
-                            checked = settings.launcherEnabled,
-                            onCheckedChange = { onModuleToggle(GlassModule.LAUNCHER, it) }
-                        )
-                        ModuleSwitchRow(
-                            title = "Control Center Overlay",
-                            subtitle = "Global top-right swipe panel",
-                            checked = settings.controlCenterEnabled,
-                            onCheckedChange = { onModuleToggle(GlassModule.CONTROL_CENTER, it) }
-                        )
-                        ModuleSwitchRow(
-                            title = "Custom Lock Screen",
-                            subtitle = "Shows over secure system keyguard",
-                            checked = settings.lockScreenEnabled,
-                            onCheckedChange = { onModuleToggle(GlassModule.LOCK_SCREEN, it) }
-                        )
-                    }
-                }
-
-                // Glass Appearance
-                GlassSectionTitle("Glass Appearance")
+                // Luminous Surface & Performance
+                GlassSectionTitle("Luminous Glass & Motion")
                 GlassCard(elevated = true, contentPadding = 14.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Theme Mode", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             GlassThemeMode.entries.forEach { mode ->
-                                FilterChip(
-                                    selected = settings.themeMode == mode,
-                                    onClick = { onThemeModeChange(mode) },
-                                    label = { Text(mode.label) }
-                                )
+                                FilterChip(selected = settings.themeMode == mode, onClick = { onThemeModeChange(mode) }, label = { Text(mode.label) })
                             }
                         }
 
-                        Text("Accent Tint", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ModuleSwitchRow(
+                            title = "Wallpaper Dynamic Color",
+                            subtitle = "Derives luminous accent tint from wallpaper",
+                            checked = settings.dynamicWallpaperColor,
+                            onCheckedChange = onDynamicColorToggle
+                        )
+
+                        Text("Manual Accent Tint", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             GlassAccent.entries.forEach { accent ->
-                                val selected = settings.accent == accent
+                                val selected = !settings.dynamicWallpaperColor && settings.accent == accent
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(36.dp)
                                         .clip(CircleShape)
                                         .background(accent.color)
                                         .border(
@@ -310,117 +277,64 @@ fun SettingsScreen(
                             }
                         }
 
-                        SliderRow(
-                            title = "Blur Strength",
-                            valueText = "${(settings.blurStrength * 100).roundToInt()}%",
-                            value = settings.blurStrength,
-                            range = 0f..1f,
-                            onValueChange = onBlurChange
-                        )
+                        SliderRow("Blur Strength", "${(settings.blurStrength * 100).roundToInt()}%", settings.blurStrength, 0f..1f, onBlurChange)
+                        SliderRow("Glass Transparency", "${(settings.glassTransparency * 100).roundToInt()}%", settings.glassTransparency, 0.15f..0.9f, onTransparencyChange)
+                        SliderRow("Corner Radius", "${settings.cornerRadiusDp.roundToInt()} dp", settings.cornerRadiusDp, 20f..36f, onCornerRadiusChange)
 
-                        SliderRow(
-                            title = "Corner Radius",
-                            valueText = "${settings.cornerRadiusDp.roundToInt()} dp",
-                            value = settings.cornerRadiusDp,
-                            range = 12f..36f,
-                            onValueChange = onCornerRadiusChange
+                        ModuleSwitchRow(
+                            title = "Reduce Effects",
+                            subtitle = "Disables blur, grain & spotlights for low-end devices",
+                            checked = settings.reduceEffects,
+                            onCheckedChange = onReduceEffectsToggle
+                        )
+                        ModuleSwitchRow(
+                            title = "Easy Mode",
+                            subtitle = "Larger text, icons, and keypad buttons",
+                            checked = settings.easyMode,
+                            onCheckedChange = onEasyModeToggle
                         )
                     }
                 }
 
-                // Control Center & Launcher Layout
-                GlassSectionTitle("Layout & Icons")
-                GlassCard(elevated = true, contentPadding = 14.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Control Center Tile Layout", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            TileLayoutDensity.entries.forEach { density ->
-                                FilterChip(
-                                    selected = settings.tileDensity == density,
-                                    onClick = { onTileDensityChange(density) },
-                                    label = { Text(density.label) }
-                                )
-                            }
-                        }
-
-                        Text("Themed Icon Shape", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            IconShapeStyle.entries.forEach { shape ->
-                                FilterChip(
-                                    selected = settings.iconShape == shape,
-                                    onClick = { onIconShapeChange(shape) },
-                                    label = { Text(shape.label) }
-                                )
-                            }
-                        }
-
-                        ModuleSwitchRow(
-                            title = "Battery Ring Widget",
-                            subtitle = "Live battery arc on Home",
-                            checked = settings.showBatteryWidget,
-                            onCheckedChange = { onWidgetToggle(it, null, null) }
-                        )
-                        ModuleSwitchRow(
-                            title = "Calendar Widget",
-                            subtitle = "Date card on Home",
-                            checked = settings.showCalendarWidget,
-                            onCheckedChange = { onWidgetToggle(null, it, null) }
-                        )
-                        ModuleSwitchRow(
-                            title = "Search Pill",
-                            subtitle = "Quick app search above dock",
-                            checked = settings.showSearchPill,
-                            onCheckedChange = { onWidgetToggle(null, null, it) }
-                        )
-                    }
-                }
-
-                // Home Wallpaper
-                GlassSectionTitle("Home Wallpaper")
+                // Secondary App PIN Layer (honest explanation!)
+                GlassSectionTitle("GlassUI PIN (Optional Extra Layer)")
                 GlassCard(elevated = true, contentPadding = 14.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        WallpaperPresetStrip(
-                            selectedId = settings.homeWallpaperId,
-                            hasCustom = settings.homeCustomWallpaperUri != null,
-                            onSelect = onHomeWallpaperPreset
+                        Text(
+                            text = "This never reads, checks, or replaces your real Android PIN. After entering your GlassUI PIN, Android's own PIN or biometric keyguard is still required.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.contentSecondary
                         )
-                        TextButton(
-                            onClick = {
-                                homePhotoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = onOpenPinSetup, modifier = Modifier.testTag("settings_setup_pin_button")) {
+                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (settings.appPinEnabled) "Change GlassUI PIN" else "Set GlassUI PIN", color = tokens.accentColor)
                             }
-                        ) {
-                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Choose Photo for Home", color = tokens.accentColor)
+                            if (settings.appPinEnabled) {
+                                TextButton(onClick = onRemoveAppPin) {
+                                    Text("Disable", color = SignalActiveAmber)
+                                }
+                            }
+                        }
+                        if (settings.appPinEnabled) {
+                            ModuleSwitchRow(
+                                title = "Biometric Shortcut",
+                                subtitle = "Allow BiometricPrompt for the GlassUI layer",
+                                checked = settings.biometricForAppPin,
+                                onCheckedChange = onBiometricToggle
+                            )
                         }
                     }
                 }
 
-                // Lock Screen Styling
+                // Lock Screen Clock & Flow Pill
                 GlassSectionTitle("Lock Screen Style")
                 GlassCard(elevated = true, contentPadding = 14.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        WallpaperPresetStrip(
-                            selectedId = settings.lockWallpaperId,
-                            hasCustom = settings.lockCustomWallpaperUri != null,
-                            onSelect = onLockWallpaperPreset
-                        )
+                        WallpaperPresetStrip(settings.lockWallpaperId, settings.lockCustomWallpaperUri != null, onLockWallpaperPreset)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = {
-                                    lockPhotoPicker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }
-                            ) {
+                            TextButton(onClick = { lockPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                                 Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Pick Photo", color = tokens.accentColor)
@@ -431,29 +345,19 @@ fun SettingsScreen(
                                 Text("Apply to System", color = tokens.accentColor)
                             }
                         }
-
-                        SliderRow(
-                            title = "Depth / Blur Effect",
-                            valueText = "${(settings.lockDepthBlur * 100).roundToInt()}%",
-                            value = settings.lockDepthBlur,
-                            range = 0f..1f,
-                            onValueChange = onLockDepthBlurChange
-                        )
-
-                        Text("Clock Font Weight", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ClockWeightStyle.entries.forEach { weight ->
-                                FilterChip(
-                                    selected = settings.lockClockWeight == weight,
-                                    onClick = { onLockClockWeightChange(weight) },
-                                    label = { Text(weight.label) }
-                                )
+                        Text("Clock Style", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LockClockStyle.entries.forEach { style ->
+                                FilterChip(selected = settings.lockClockStyle == style, onClick = { onLockClockStyleChange(style) }, label = { Text(style.label) })
                             }
                         }
-
+                        Text("Clock Font Weight", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ClockWeightStyle.entries.forEach { weight ->
+                                FilterChip(selected = settings.lockClockWeight == weight, onClick = { onLockClockWeightChange(weight) }, label = { Text(weight.label) })
+                            }
+                        }
+                        SliderRow("Depth / Blur Effect", "${(settings.lockDepthBlur * 100).roundToInt()}%", settings.lockDepthBlur, 0f..1f, onLockDepthBlurChange)
                         Text("Clock Color", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
                         val clockPalette = listOf(0xFFFFFFFFL, 0xFF38BDF8L, 0xFFA78BFAL, 0xFFFDE68AL, 0xFFFDA4AFL, 0xFF6EE7B7L)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -464,35 +368,63 @@ fun SettingsScreen(
                                         .size(34.dp)
                                         .clip(CircleShape)
                                         .background(Color(hex))
-                                        .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) tokens.accentColor else Color.White.copy(alpha = 0.4f),
-                                            shape = CircleShape
-                                        )
+                                        .border(if (selected) 3.dp else 1.dp, if (selected) tokens.accentColor else Color.White.copy(alpha = 0.4f), CircleShape)
                                         .clickable { onLockClockColorChange(hex) }
                                 )
                             }
                         }
+                        ModuleSwitchRow("Flow Pill", "Live media & alert pill at top of lock screen", settings.showFlowPill, onShowFlowPillToggle)
+                        ModuleSwitchRow("Scam-Safety Tip Card", "Static awareness tip (no call monitoring)", settings.showScamSafetyTip, onShowScamTipToggle)
                     }
                 }
 
-                // Hidden Apps
+                // Modules & Launcher Layout
+                GlassSectionTitle("Modules & Bento Layout")
+                GlassCard(elevated = true, contentPadding = 14.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ModuleSwitchRow("Launcher Home", "Grid, dock, folders, search, widgets", settings.launcherEnabled) { onModuleToggle(GlassModule.LAUNCHER, it) }
+                        ModuleSwitchRow("Control Center Overlay", "Top-right swipe bento panel", settings.controlCenterEnabled) { onModuleToggle(GlassModule.CONTROL_CENTER, it) }
+                        ModuleSwitchRow("Custom Lock Screen", "Shows over secure system keyguard", settings.lockScreenEnabled) { onModuleToggle(GlassModule.LOCK_SCREEN, it) }
+                        Text("Control Center Layout", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TileLayoutDensity.entries.forEach { density ->
+                                FilterChip(selected = settings.tileDensity == density, onClick = { onTileDensityChange(density) }, label = { Text(density.label) })
+                            }
+                        }
+                        TextButton(onClick = onResetTileOrder) { Text("Reset Bento Tile Order", color = tokens.accentColor) }
+                        Text("Icon Shape", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IconShapeStyle.entries.forEach { shape ->
+                                FilterChip(selected = settings.iconShape == shape, onClick = { onIconShapeChange(shape) }, label = { Text(shape.label) })
+                            }
+                        }
+                        ModuleSwitchRow("Pinned Quick Picks", "Shows pinned & next apps on Home", settings.showSmartSuggestions, onShowSmartSuggestionsToggle)
+                        ModuleSwitchRow("Battery Ring Widget", "Live battery arc on Home", settings.showBatteryWidget) { onWidgetToggle(it, null, null) }
+                        ModuleSwitchRow("Calendar Widget", "Date card on Home", settings.showCalendarWidget) { onWidgetToggle(null, it, null) }
+                        ModuleSwitchRow("Search Pill", "Quick app search above dock", settings.showSearchPill) { onWidgetToggle(null, null, it) }
+                    }
+                }
+
+                // Home Wallpaper
+                GlassSectionTitle("Home Wallpaper")
+                GlassCard(elevated = true, contentPadding = 14.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        WallpaperPresetStrip(settings.homeWallpaperId, settings.homeCustomWallpaperUri != null, onHomeWallpaperPreset)
+                        TextButton(onClick = { homePhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Choose Photo for Home", color = tokens.accentColor)
+                        }
+                    }
+                }
+
                 if (settings.hiddenPackages.isNotEmpty()) {
                     GlassSectionTitle("Hidden Apps")
                     GlassCard(elevated = true, contentPadding = 14.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             settings.hiddenPackages.forEach { pkg ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = pkg.substringAfterLast('.'),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = palette.contentPrimary,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(pkg.substringAfterLast('.'), style = MaterialTheme.typography.bodyMedium, color = palette.contentPrimary, modifier = Modifier.weight(1f))
                                     TextButton(onClick = { onUnhidePackage(pkg) }) {
                                         Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -504,12 +436,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // Reliability & OEM Guide
-                GlassCard(
-                    onClick = { showOemTips = true },
-                    elevated = true,
-                    contentPadding = 14.dp
-                ) {
+                GlassCard(onClick = { showOemTips = true }, elevated = true, contentPadding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.BatteryAlert, contentDescription = null, tint = tokens.accentColor)
                         Spacer(modifier = Modifier.width(10.dp))
@@ -520,7 +447,20 @@ fun SettingsScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                FloatingIslandNavBar(
+                    currentRoute = IslandDestination.STYLE.route,
+                    isControlCenterOpen = false,
+                    onSelect = onNavigateIsland
+                )
             }
         }
     }
@@ -538,11 +478,7 @@ private fun ModuleSwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val palette = LocalGlassTokens.current.palette
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
             Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.contentSecondary)
@@ -562,10 +498,7 @@ private fun SliderRow(
 ) {
     val palette = LocalGlassTokens.current.palette
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(text = title, style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
             Text(text = valueText, style = MaterialTheme.typography.labelLarge, color = LocalGlassTokens.current.accentColor)
         }
@@ -589,10 +522,7 @@ private fun WallpaperPresetStrip(
     ) {
         WallpaperPreset.entries.forEach { preset ->
             val selected = !hasCustom && selectedId == preset.id
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clickable { onSelect(preset) }
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onSelect(preset) }) {
                 Image(
                     painter = painterResource(preset.drawableRes),
                     contentDescription = preset.title,
@@ -600,19 +530,11 @@ private fun WallpaperPresetStrip(
                     modifier = Modifier
                         .width(72.dp)
                         .height(112.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) accent else palette.surfaceBorderBottom,
-                            shape = RoundedCornerShape(16.dp)
-                        )
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(if (selected) 2.5.dp else 1.dp, if (selected) accent else palette.surfaceBorderBottom, RoundedCornerShape(18.dp))
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = preset.title.substringBefore(' '),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.contentPrimary
-                )
+                Text(text = preset.title.substringBefore(' '), style = MaterialTheme.typography.labelSmall, color = palette.contentPrimary)
             }
         }
     }

@@ -10,6 +10,7 @@ import com.example.R
 
 val InterFontFamily = FontFamily(
     Font(R.font.inter, FontWeight.Thin),
+    Font(R.font.inter, FontWeight.ExtraLight),
     Font(R.font.inter, FontWeight.Light),
     Font(R.font.inter, FontWeight.Normal),
     Font(R.font.inter, FontWeight.Medium),
@@ -18,79 +19,84 @@ val InterFontFamily = FontFamily(
     Font(R.font.inter, FontWeight.ExtraBold)
 )
 
-val GlassTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Light,
-        fontSize = 72.sp,
-        lineHeight = 76.sp,
-        letterSpacing = (-2.5).sp,
-        fontFeatureSettings = "tnum"
-    ),
-    displayMedium = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 42.sp,
-        lineHeight = 48.sp,
-        letterSpacing = (-1.2).sp,
-        fontFeatureSettings = "tnum"
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-0.5).sp
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.2).sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
-    ),
-    titleSmall = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.2.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 12.sp,
-        letterSpacing = 0.3.sp
+fun buildGlassTypography(easyMode: Boolean = false): Typography {
+    val scale = if (easyMode) 1.16f else 1f
+    return Typography(
+        displayLarge = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.ExtraLight,
+            fontSize = (84f * scale).sp,
+            lineHeight = (88f * scale).sp,
+            letterSpacing = (-3.0).sp,
+            fontFeatureSettings = "tnum"
+        ),
+        displayMedium = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Light,
+            fontSize = (46f * scale).sp,
+            lineHeight = (50f * scale).sp,
+            letterSpacing = (-1.5).sp,
+            fontFeatureSettings = "tnum"
+        ),
+        headlineLarge = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (28f * scale).sp,
+            lineHeight = (34f * scale).sp,
+            letterSpacing = (-0.5).sp
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (20f * scale).sp,
+            lineHeight = (26f * scale).sp,
+            letterSpacing = (-0.2).sp
+        ),
+        titleMedium = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (16f * scale).sp,
+            lineHeight = (22f * scale).sp
+        ),
+        titleSmall = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = (14f * scale).sp,
+            lineHeight = (20f * scale).sp
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = (15f * scale).sp,
+            lineHeight = (22f * scale).sp
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = (13f * scale).sp,
+            lineHeight = (19f * scale).sp
+        ),
+        labelLarge = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (13f * scale).sp,
+            lineHeight = (18f * scale).sp
+        ),
+        labelMedium = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = (11f * scale).sp,
+            lineHeight = (14f * scale).sp,
+            letterSpacing = 0.25.sp
+        ),
+        labelSmall = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = (10f * scale).sp,
+            lineHeight = (13f * scale).sp,
+            letterSpacing = 0.35.sp
+        )
     )
-)
+}
+
+val GlassTypography = buildGlassTypography(easyMode = false)

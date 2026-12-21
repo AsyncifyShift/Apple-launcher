@@ -1,10 +1,11 @@
 package com.example.launcher
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -40,9 +41,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -51,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,10 +58,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,8 +71,14 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.data.IconShapeStyle
 import com.example.core.data.LauncherFolderData
+import com.example.core.data.WallpaperPreset
+import com.example.core.ui.FloatingIslandNavBar
 import com.example.core.ui.GlassCard
+import com.example.core.ui.IslandDestination
+import com.example.core.ui.WallpaperBackground
+import com.example.ui.theme.FlowMotion
 import com.example.ui.theme.LocalGlassTokens
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -90,9 +97,10 @@ fun LauncherScreen(
     onOpenFolder: (String?) -> Unit,
     onSetDrawerOpen: (Boolean) -> Unit,
     onSearchChange: (String) -> Unit,
+    onSelectWallpaperPreset: (WallpaperPreset) -> Unit,
     onOpenControlCenter: () -> Unit,
+    onNavigateIsland: (IslandDestination) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenPermissions: () -> Unit,
     onOpenLockPreview: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -101,6 +109,14 @@ fun LauncherScreen(
     var contextApp by remember { mutableStateOf<InstalledApp?>(null) }
     var folderDialogApp by remember { mutableStateOf<InstalledApp?>(null) }
     var newFolderName by remember { mutableStateOf("Favorites") }
+    var zoomingPackage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(zoomingPackage) {
+        val pkg = zoomingPackage ?: return@LaunchedEffect
+        delay(120L)
+        onLaunchApp(pkg)
+        zoomingPackage = null
+    }
 
     val homeApps = remember(uiState.visibleApps, uiState.folders) {
         val foldedPackages = uiState.folders.flatMap { it.packageNames }.toSet()
@@ -111,14 +127,13 @@ fun LauncherScreen(
         else homeApps.chunked(12).take(4)
     }
     val pagerState = rememberPagerState(pageCount = { pagedChunks.size })
-
     var verticalDragAccum by remember { mutableFloatStateOf(0f) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        com.example.core.ui.WallpaperBackground(
+        WallpaperBackground(
             presetId = wallpaperId,
             customUri = customWallpaperUri,
-            blurStrength = if (uiState.isDrawerOpen || uiState.activeFolderId != null) 0.55f else 0f,
+            blurStrength = if (uiState.isDrawerOpen || uiState.activeFolderId != null) 0.72f else 0f,
             scrimAlpha = if (palette.isDark) 0.24f else 0.14f
         )
 
@@ -145,53 +160,34 @@ fun LauncherScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(modifier = Modifier.height(6.dp))
-            // Top bar with Control Center trigger & Settings/Permissions pills
+
+            // Always-visible quick wallpaper/theme swatch strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassCard(
-                        onClick = onOpenPermissions,
-                        cornerRadius = 24.dp,
-                        contentPadding = 10.dp,
-                        modifier = Modifier.testTag("home_permissions_button")
+                GlassCard(cornerRadius = 28.dp, contentPadding = 6.dp) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = stringResource(R.string.action_permissions),
-                                tint = tokens.accentColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Setup",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.contentPrimary
-                            )
-                        }
-                    }
-
-                    GlassCard(
-                        onClick = onOpenSettings,
-                        cornerRadius = 24.dp,
-                        contentPadding = 10.dp,
-                        modifier = Modifier.testTag("home_settings_button")
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = stringResource(R.string.cd_open_settings),
-                                tint = palette.contentPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Settings",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.contentPrimary
+                        WallpaperPreset.entries.forEach { preset ->
+                            val selected = customWallpaperUri == null && wallpaperId == preset.id
+                            Image(
+                                painter = painterResource(preset.drawableRes),
+                                contentDescription = preset.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(if (selected) 30.dp else 26.dp)
+                                    .clip(CircleShape)
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) tokens.accentColor else Color.White.copy(alpha = 0.45f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { onSelectWallpaperPreset(preset) }
                             )
                         }
                     }
@@ -199,33 +195,23 @@ fun LauncherScreen(
 
                 GlassCard(
                     onClick = onOpenControlCenter,
-                    cornerRadius = 24.dp,
+                    cornerRadius = 28.dp,
                     contentPadding = 10.dp,
                     elevated = true,
+                    activeGlow = true,
                     modifier = Modifier.testTag("home_control_center_button")
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = stringResource(R.string.cd_open_control_center),
-                            tint = palette.contentPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Icon(Icons.Rounded.Apps, contentDescription = stringResource(R.string.cd_open_control_center), tint = palette.contentPrimary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Controls",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = palette.contentPrimary
-                        )
+                        Text("Flow Panel", style = MaterialTheme.typography.labelLarge, color = palette.contentPrimary)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
+            Spacer(modifier = Modifier.height(10.dp))
             GlassClockHero(onOpenLockPreview = onOpenLockPreview)
-
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             GlassWidgetRow(
                 batteryPercent = uiState.batteryPercent,
@@ -236,8 +222,42 @@ fun LauncherScreen(
                 onOpenSettings = onOpenSettings
             )
 
+            // Pinned-based Smart Suggestions Widget (honest, no fake AI)
+            if (uiState.showSmartSuggestions && uiState.smartSuggestions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                GlassCard(
+                    elevated = true,
+                    cornerRadius = 28.dp,
+                    contentPadding = 12.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Pinned Quick Picks",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.contentSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            uiState.smartSuggestions.forEach { app ->
+                                AppGridIcon(
+                                    app = app,
+                                    iconShape = uiState.iconShape,
+                                    isZooming = zoomingPackage == app.packageName,
+                                    onClick = { zoomingPackage = app.packageName },
+                                    onLongClick = { contextApp = app },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (uiState.folders.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -254,7 +274,7 @@ fun LauncherScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             HorizontalPager(
                 state = pagerState,
@@ -263,55 +283,40 @@ fun LauncherScreen(
                     .weight(1f)
             ) { pageIndex ->
                 val pageApps = pagedChunks[pageIndex]
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Top
-                ) {
-                    val rows = pageApps.chunked(4)
-                    rows.forEach { rowApps ->
+                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Top) {
+                    pageApps.chunked(4).forEach { rowApps ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             rowApps.forEach { app ->
                                 AppGridIcon(
                                     app = app,
                                     iconShape = uiState.iconShape,
-                                    onClick = { onLaunchApp(app.packageName) },
+                                    isZooming = zoomingPackage == app.packageName,
+                                    onClick = { zoomingPackage = app.packageName },
                                     onLongClick = { contextApp = app },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
-                            repeat(4 - rowApps.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                            repeat(4 - rowApps.size) { Spacer(modifier = Modifier.weight(1f)) }
                         }
                     }
-
                     if (pageApps.isEmpty()) {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 18.dp)
+                                    .padding(vertical = 16.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Apps,
-                                    contentDescription = null,
-                                    tint = palette.contentSecondary,
-                                    modifier = Modifier.size(30.dp)
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Icon(Icons.Rounded.Apps, contentDescription = null, tint = palette.contentSecondary, modifier = Modifier.size(28.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("Your apps appear here", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
                                 Text(
-                                    text = "Ready for your apps",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = palette.contentPrimary
-                                )
-                                Text(
-                                    text = "Swipe up or tap Search to explore installed apps.",
+                                    text = "Swipe up or tap Search to browse installed apps.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = palette.contentSecondary,
                                     textAlign = TextAlign.Center
@@ -322,16 +327,10 @@ fun LauncherScreen(
                 }
             }
 
-            // Page indicator & Search pill
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // Page dots + Search pill + Floating Island Nav Bar
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 if (pagerState.pageCount > 1) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         repeat(pagerState.pageCount) { index ->
                             val selected = pagerState.currentPage == index
                             Box(
@@ -339,65 +338,45 @@ fun LauncherScreen(
                                     .height(6.dp)
                                     .width(if (selected) 18.dp else 6.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        if (selected) palette.contentPrimary
-                                        else palette.contentSecondary.copy(alpha = 0.45f)
-                                    )
+                                    .background(if (selected) palette.contentPrimary else palette.contentSecondary.copy(alpha = 0.4f))
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
                 if (uiState.showSearchPill) {
                     GlassCard(
                         onClick = { onSetDrawerOpen(true) },
-                        cornerRadius = 24.dp,
+                        cornerRadius = 28.dp,
                         contentPadding = 10.dp,
                         modifier = Modifier.testTag("home_search_pill")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
                             modifier = Modifier.padding(horizontal = 10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = stringResource(R.string.cd_search_apps),
-                                tint = palette.contentPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.cd_search_apps), tint = palette.contentPrimary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Search & Apps",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.contentPrimary
-                            )
+                            Text("Search & Apps", style = MaterialTheme.typography.labelLarge, color = palette.contentPrimary)
                         }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                // Floating frosted Glass Dock
-                GlassDockBar(
-                    dockApps = uiState.dockApps,
-                    iconShape = uiState.iconShape,
-                    onLaunchApp = onLaunchApp,
-                    onLongPressApp = { contextApp = it },
-                    onOpenDrawer = { onSetDrawerOpen(true) },
-                    onOpenControlCenter = onOpenControlCenter
+                FloatingIslandNavBar(
+                    currentRoute = IslandDestination.HOME.route,
+                    isControlCenterOpen = false,
+                    onSelect = onNavigateIsland
                 )
                 Spacer(modifier = Modifier.height(10.dp))
             }
         }
 
-        // App Drawer Overlay
+        // Blurred App Drawer Overlay
         AnimatedVisibility(
             visible = uiState.isDrawerOpen,
-            enter = fadeIn() + slideInVertically(
-                initialOffsetY = { it / 3 },
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-            ),
+            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }, animationSpec = FlowMotion.bouncySpring()),
             exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 })
         ) {
             LauncherAppDrawer(
@@ -405,28 +384,33 @@ fun LauncherScreen(
                 searchQuery = uiState.searchQuery,
                 iconShape = uiState.iconShape,
                 onSearchChange = onSearchChange,
-                onLaunchApp = onLaunchApp,
+                onLaunchApp = { zoomingPackage = it },
                 onLongPressApp = { contextApp = it },
                 onClose = { onSetDrawerOpen(false) }
             )
         }
 
-        // Folder Expansion Dialog
+        // Spring-expanding Folder Dialog
         val activeFolder = uiState.folders.firstOrNull { it.id == uiState.activeFolderId }
-        if (activeFolder != null) {
-            FolderOverlayDialog(
-                folder = activeFolder,
-                allApps = uiState.allApps,
-                iconShape = uiState.iconShape,
-                onLaunchApp = onLaunchApp,
-                onRenameFolder = { onRenameFolder(activeFolder.id, it) },
-                onRemoveApp = { onRemoveFromFolder(activeFolder.id, it) },
-                onDeleteFolder = { onDeleteFolder(activeFolder.id) },
-                onDismiss = { onOpenFolder(null) }
-            )
+        AnimatedVisibility(
+            visible = activeFolder != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.72f, animationSpec = FlowMotion.bouncySpring()),
+            exit = fadeOut() + scaleOut(targetScale = 0.78f, animationSpec = FlowMotion.snappySpring())
+        ) {
+            activeFolder?.let { folder ->
+                FolderOverlayDialog(
+                    folder = folder,
+                    allApps = uiState.allApps,
+                    iconShape = uiState.iconShape,
+                    onLaunchApp = { zoomingPackage = it },
+                    onRenameFolder = { onRenameFolder(folder.id, it) },
+                    onRemoveApp = { onRemoveFromFolder(folder.id, it) },
+                    onDeleteFolder = { onDeleteFolder(folder.id) },
+                    onDismiss = { onOpenFolder(null) }
+                )
+            }
         }
 
-        // App Long-Press Action Dialog
         contextApp?.let { app ->
             val isPinned = uiState.dockApps.any { it.packageName == app.packageName }
             AlertDialog(
@@ -434,46 +418,22 @@ fun LauncherScreen(
                 title = { Text(text = app.label) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(
-                            onClick = {
-                                onPinDock(app.packageName)
-                                contextApp = null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        TextButton(onClick = { onPinDock(app.packageName); contextApp = null }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.PushPin, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (isPinned) "Unpin from Dock" else "Pin to Dock")
+                            Text(if (isPinned) "Unpin from Quick Picks" else "Pin to Quick Picks")
                         }
-                        TextButton(
-                            onClick = {
-                                folderDialogApp = app
-                                contextApp = null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        TextButton(onClick = { folderDialogApp = app; contextApp = null }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.CreateNewFolder, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Add to Folder")
                         }
-                        TextButton(
-                            onClick = {
-                                onToggleHideApp(app.packageName)
-                                contextApp = null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        TextButton(onClick = { onToggleHideApp(app.packageName); contextApp = null }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.VisibilityOff, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Hide App")
                         }
-                        TextButton(
-                            onClick = {
-                                onOpenAppInfo(app.packageName)
-                                contextApp = null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        TextButton(onClick = { onOpenAppInfo(app.packageName); contextApp = null }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.Info, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("App Info")
@@ -481,9 +441,7 @@ fun LauncherScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { contextApp = null }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
+                    TextButton(onClick = { contextApp = null }) { Text(stringResource(R.string.action_cancel)) }
                 }
             )
         }
@@ -505,14 +463,10 @@ fun LauncherScreen(
                     TextButton(onClick = {
                         onCreateOrAddFolder(newFolderName, app.packageName)
                         folderDialogApp = null
-                    }) {
-                        Text("Save")
-                    }
+                    }) { Text("Save") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { folderDialogApp = null }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
+                    TextButton(onClick = { folderDialogApp = null }) { Text(stringResource(R.string.action_cancel)) }
                 }
             )
         }
@@ -524,15 +478,27 @@ fun LauncherScreen(
 private fun AppGridIcon(
     app: InstalledApp,
     iconShape: IconShapeStyle,
+    isZooming: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalGlassTokens.current.palette
+    val iconSize = if (LocalGlassTokens.current.easyMode) 64.dp else 54.dp
+    val zoomScale by animateFloatAsState(
+        targetValue = if (isZooming) 1.38f else 1f,
+        animationSpec = FlowMotion.snappySpring(),
+        label = "app_open_zoom"
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .graphicsLayer {
+                scaleX = zoomScale
+                scaleY = zoomScale
+                alpha = if (isZooming) 0.55f else 1f
+            }
+            .clip(RoundedCornerShape(18.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 4.dp, horizontal = 2.dp)
     ) {
@@ -541,25 +507,21 @@ private fun AppGridIcon(
                 bitmap = app.icon,
                 contentDescription = app.label,
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(iconSize)
                     .clip(iconShape.toComposeShape())
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(iconSize)
                     .clip(iconShape.toComposeShape())
                     .background(palette.inactiveTileFill),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Apps,
-                    contentDescription = app.label,
-                    tint = palette.contentPrimary
-                )
+                Icon(Icons.Rounded.Apps, contentDescription = app.label, tint = palette.contentPrimary)
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = app.label,
             style = MaterialTheme.typography.labelMedium,
@@ -589,17 +551,12 @@ private fun FolderTile(
         modifier = modifier.clickable(onClick = onClick)
     ) {
         GlassCard(
-            cornerRadius = 18.dp,
+            cornerRadius = 22.dp,
             contentPadding = 6.dp,
             modifier = Modifier.size(56.dp)
         ) {
             if (previewApps.isEmpty()) {
-                Icon(
-                    imageVector = Icons.Rounded.Folder,
-                    contentDescription = folder.name,
-                    tint = palette.contentPrimary,
-                    modifier = Modifier.align(Alignment.Center)
-                )
+                Icon(Icons.Rounded.Folder, contentDescription = folder.name, tint = palette.contentPrimary, modifier = Modifier.align(Alignment.Center))
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     previewApps.chunked(2).forEach { row ->
@@ -627,113 +584,6 @@ private fun FolderTile(
             color = palette.contentPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun GlassDockBar(
-    dockApps: List<InstalledApp>,
-    iconShape: IconShapeStyle,
-    onLaunchApp: (String) -> Unit,
-    onLongPressApp: (InstalledApp) -> Unit,
-    onOpenDrawer: () -> Unit,
-    onOpenControlCenter: () -> Unit
-) {
-    val tokens = LocalGlassTokens.current
-    val palette = tokens.palette
-    val dockShape = RoundedCornerShape((tokens.cornerRadius * 1.15f).coerceAtLeast(24.dp))
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(dockShape)
-            .background(palette.dockFill)
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(palette.surfaceBorderTop, palette.surfaceBorderBottom)
-                ),
-                shape = dockShape
-            )
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            dockApps.take(4).forEach { app ->
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(iconShape.toComposeShape())
-                        .combinedClickable(
-                            onClick = { onLaunchApp(app.packageName) },
-                            onLongClick = { onLongPressApp(app) }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (app.icon != null) {
-                        Image(
-                            bitmap = app.icon,
-                            contentDescription = app.label,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(Icons.Rounded.Apps, contentDescription = app.label, tint = palette.contentPrimary)
-                    }
-                }
-            }
-
-            if (dockApps.isEmpty()) {
-                DockActionIcon(
-                    icon = Icons.Rounded.Apps,
-                    contentDescription = stringResource(R.string.cd_app_drawer),
-                    onClick = onOpenDrawer
-                )
-                DockActionIcon(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = stringResource(R.string.cd_search_apps),
-                    onClick = onOpenDrawer
-                )
-                DockActionIcon(
-                    icon = Icons.Rounded.Tune,
-                    contentDescription = stringResource(R.string.cd_open_control_center),
-                    onClick = onOpenControlCenter
-                )
-            } else {
-                DockActionIcon(
-                    icon = Icons.Rounded.Apps,
-                    contentDescription = stringResource(R.string.cd_app_drawer),
-                    onClick = onOpenDrawer
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DockActionIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit
-) {
-    val palette = LocalGlassTokens.current.palette
-    Box(
-        modifier = Modifier
-            .size(52.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = if (palette.isDark) 0.16f else 0.45f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = palette.contentPrimary,
-            modifier = Modifier.size(26.dp)
         )
     }
 }

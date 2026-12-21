@@ -19,6 +19,7 @@ data class LauncherUiState(
     val visibleApps: List<InstalledApp> = emptyList(),
     val hiddenApps: List<InstalledApp> = emptyList(),
     val dockApps: List<InstalledApp> = emptyList(),
+    val smartSuggestions: List<InstalledApp> = emptyList(),
     val folders: List<LauncherFolderData> = emptyList(),
     val searchQuery: String = "",
     val isDrawerOpen: Boolean = false,
@@ -29,17 +30,18 @@ data class LauncherUiState(
     val showBatteryWidget: Boolean = true,
     val showCalendarWidget: Boolean = true,
     val showSearchPill: Boolean = true,
+    val showSmartSuggestions: Boolean = true,
     val isLoading: Boolean = true
 )
 
 fun IconShapeStyle.toComposeShape(): Shape = when (this) {
-    IconShapeStyle.SQUIRCLE -> RoundedCornerShape(percent = 28)
-    IconShapeStyle.ROUNDED -> RoundedCornerShape(percent = 18)
+    IconShapeStyle.SQUIRCLE -> RoundedCornerShape(percent = 30)
+    IconShapeStyle.ROUNDED -> RoundedCornerShape(percent = 20)
     IconShapeStyle.CIRCLE -> CircleShape
     IconShapeStyle.TEARDROP -> RoundedCornerShape(
-        topStartPercent = 48,
-        topEndPercent = 48,
-        bottomEndPercent = 48,
-        bottomStartPercent = 14
+        topStartPercent = 50,
+        topEndPercent = 50,
+        bottomEndPercent = 50,
+        bottomStartPercent = 16
     )
 }

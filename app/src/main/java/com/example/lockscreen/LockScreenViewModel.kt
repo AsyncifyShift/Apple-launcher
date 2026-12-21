@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.controlcenter.DeviceControls
 import com.example.controlcenter.GlassNotificationListenerService
+import com.example.controlcenter.MediaPlaybackState
 import com.example.controlcenter.NotificationCardItem
 import com.example.core.data.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,7 +17,8 @@ import kotlinx.coroutines.launch
 class LockScreenViewModel(
     private val settingsStore: SettingsStore,
     private val controls: DeviceControls,
-    private val notificationsFlow: StateFlow<List<NotificationCardItem>> = GlassNotificationListenerService.notifications
+    private val notificationsFlow: StateFlow<List<NotificationCardItem>> = GlassNotificationListenerService.notifications,
+    private val mediaStateFlow: StateFlow<MediaPlaybackState> = GlassNotificationListenerService.mediaState
 ) : ViewModel() {
 
     private val flashlightOn = MutableStateFlow(false)
@@ -25,9 +27,10 @@ class LockScreenViewModel(
     val uiState: StateFlow<LockScreenUiState> = combine(
         settingsStore.settings,
         notificationsFlow,
+        mediaStateFlow,
         flashlightOn,
         statusMessage
-    ) { settings, items, torch, notice ->
+    ) { settings, items, media, torch, notice ->
         val grouped = items
             .groupBy { it.groupKey }
             .values
@@ -44,10 +47,16 @@ class LockScreenViewModel(
             wallpaperId = settings.lockWallpaperId,
             customWallpaperUri = settings.lockCustomWallpaperUri,
             depthBlur = settings.lockDepthBlur,
+            clockStyle = settings.lockClockStyle,
             clockWeight = settings.lockClockWeight,
             clockColorHex = settings.lockClockColorHex,
             showSeconds = settings.showSecondsOnLock,
+            showFlowPill = settings.showFlowPill,
+            showScamSafetyTip = settings.showScamSafetyTip,
+            appPinEnabled = settings.appPinEnabled,
+            biometricForAppPin = settings.biometricForAppPin,
             flashlightOn = torch,
+            media = media,
             groupedNotifications = grouped,
             statusMessage = notice
         )
@@ -74,6 +83,15 @@ class LockScreenViewModel(
     fun clearAllNotifications() {
         GlassNotificationListenerService.clearAll()
     }
+
+    fun hideScamSafetyTip() {
+        viewModelScope.launch {
+            settingsStore.setShowScamSafetyTip(false)
+        }
+    }
+
+    fun toggleMediaPlayPause() = GlassNotificationListenerService.togglePlayPause()
+    fun skipMediaNext() = GlassNotificationListenerService.skipNext()
 
     fun triggerSafeModeEscape() {
         viewModelScope.launch {

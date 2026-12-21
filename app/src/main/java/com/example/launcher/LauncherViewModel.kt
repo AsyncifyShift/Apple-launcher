@@ -6,6 +6,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.data.GlassSettings
 import com.example.core.data.LauncherFolderData
 import com.example.core.data.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +41,7 @@ class LauncherViewModel(
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val apps = values[0] as List<InstalledApp>
-        val settings = values[1] as com.example.core.data.GlassSettings
+        val settings = values[1] as GlassSettings
         val query = values[2] as String
         val drawerOpen = values[3] as Boolean
         val folderId = values[4] as String?
@@ -59,6 +60,10 @@ class LauncherViewModel(
             visible.take(4)
         }
 
+        // Honest suggestions based purely on user's pinned dock apps + next visible apps (no fake AI)
+        val pinnedSet = dockApps.map { it.packageName }.toSet()
+        val suggestions = (dockApps + visible.filter { it.packageName !in pinnedSet }).take(4)
+
         val filteredVisible = if (query.isBlank()) {
             visible
         } else {
@@ -74,6 +79,7 @@ class LauncherViewModel(
             visibleApps = filteredVisible,
             hiddenApps = hidden,
             dockApps = dockApps,
+            smartSuggestions = suggestions,
             folders = settings.folders,
             searchQuery = query,
             isDrawerOpen = drawerOpen,
@@ -84,6 +90,7 @@ class LauncherViewModel(
             showBatteryWidget = settings.showBatteryWidget,
             showCalendarWidget = settings.showCalendarWidget,
             showSearchPill = settings.showSearchPill,
+            showSmartSuggestions = settings.showSmartSuggestions,
             isLoading = loading
         )
     }.stateIn(
@@ -115,18 +122,14 @@ class LauncherViewModel(
         batteryState.value = pct.coerceIn(0, 100) to charging
     }
 
-    fun setSearchQuery(query: String) {
-        searchQuery.value = query
-    }
+    fun setSearchQuery(query: String) { searchQuery.value = query }
 
     fun setDrawerOpen(open: Boolean) {
         isDrawerOpen.value = open
         if (!open) searchQuery.value = ""
     }
 
-    fun openFolder(folderId: String?) {
-        activeFolderId.value = folderId
-    }
+    fun openFolder(folderId: String?) { activeFolderId.value = folderId }
 
     fun launchApp(packageName: String) {
         appCatalog.launchApp(packageName)
@@ -134,22 +137,17 @@ class LauncherViewModel(
         activeFolderId.value = null
     }
 
-    fun openAppInfo(packageName: String) {
-        appCatalog.openAppInfo(packageName)
-    }
+    fun openAppInfo(packageName: String) { appCatalog.openAppInfo(packageName) }
 
     fun toggleHideApp(packageName: String) {
-        viewModelScope.launch {
-            settingsStore.toggleHiddenPackage(packageName)
-        }
+        viewModelScope.launch { settingsStore.toggleHiddenPackage(packageName) }
     }
 
     fun pinOrUnpinDock(packageName: String) {
         viewModelScope.launch {
             val current = uiState.value.dockApps.map { it.packageName }.toMutableList()
-            if (current.contains(packageName)) {
-                current.remove(packageName)
-            } else {
+            if (current.contains(packageName)) current.remove(packageName)
+            else {
                 if (current.size >= 4) current.removeAt(0)
                 current.add(packageName)
             }
@@ -182,9 +180,8 @@ class LauncherViewModel(
     fun removeFromFolder(folderId: String, packageName: String) {
         viewModelScope.launch {
             val updated = uiState.value.folders.mapNotNull { folder ->
-                if (folder.id != folderId) {
-                    folder
-                } else {
+                if (folder.id != folderId) folder
+                else {
                     val remaining = folder.packageNames.filterNot { it == packageName }
                     if (remaining.isEmpty()) null else folder.copy(packageNames = remaining)
                 }

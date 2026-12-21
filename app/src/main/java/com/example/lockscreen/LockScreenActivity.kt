@@ -14,8 +14,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.example.GlassUiApplication
 import com.example.R
+import com.example.core.data.GlassSettings
 import com.example.ui.theme.GlassUITheme
 
 class LockScreenActivity : ComponentActivity() {
@@ -46,24 +50,50 @@ class LockScreenActivity : ComponentActivity() {
 
         setContent {
             val state by viewModel.uiState.collectAsState()
-            val settings by container.settingsRepository.settings.collectAsState(
-                initial = com.example.core.data.GlassSettings()
-            )
+            val settings by container.settingsRepository.settings.collectAsState(initial = GlassSettings())
+            var showPinPad by remember { mutableStateOf(false) }
+
             GlassUITheme(
                 themeMode = settings.themeMode,
-                accentColor = settings.accent.color,
+                accentColor = settings.resolvedAccentColor,
                 blurStrength = settings.blurStrength,
-                cornerRadiusDp = settings.cornerRadiusDp
+                transparency = settings.glassTransparency,
+                cornerRadiusDp = settings.cornerRadiusDp,
+                reduceEffects = settings.reduceEffects,
+                easyMode = settings.easyMode
             ) {
-                LockScreenContent(
-                    state = state,
-                    isPreviewMode = false,
-                    onToggleFlashlight = viewModel::toggleFlashlight,
-                    onOpenCamera = viewModel::openCamera,
-                    onDismissNotification = viewModel::dismissNotification,
-                    onClearAll = viewModel::clearAllNotifications,
-                    onSwipeUnlock = ::requestSystemKeyguardDismiss
-                )
+                if (showPinPad && settings.appPinEnabled) {
+                    GlassPinKeypadScreen(
+                        title = "GlassUI PIN",
+                        subtitle = "Enter your secondary app PIN",
+                        wallpaperId = settings.lockWallpaperId,
+                        customWallpaperUri = settings.lockCustomWallpaperUri,
+                        biometricEnabled = settings.biometricForAppPin,
+                        isSetupMode = false,
+                        pinManager = container.pinManager,
+                        onAuthenticated = {
+                            showPinPad = false
+                            requestSystemKeyguardDismiss()
+                        },
+                        onCancel = { showPinPad = false }
+                    )
+                } else {
+                    LockScreenContent(
+                        state = state,
+                        isPreviewMode = false,
+                        onToggleFlashlight = viewModel::toggleFlashlight,
+                        onOpenCamera = viewModel::openCamera,
+                        onDismissNotification = viewModel::dismissNotification,
+                        onClearAll = viewModel::clearAllNotifications,
+                        onSwipeUnlock = {
+                            if (settings.appPinEnabled) showPinPad = true
+                            else requestSystemKeyguardDismiss()
+                        },
+                        onMediaPlayPause = viewModel::toggleMediaPlayPause,
+                        onMediaNext = viewModel::skipMediaNext,
+                        onDismissScamTip = viewModel::hideScamSafetyTip
+                    )
+                }
             }
         }
     }
@@ -117,7 +147,7 @@ class LockScreenActivity : ComponentActivity() {
                     }
 
                     override fun onDismissCancelled() {
-                        // User cancelled PIN/biometric prompt; keep custom surface safely visible
+                        // User cancelled system PIN/biometric prompt; keep surface safely visible
                     }
                 }
             )

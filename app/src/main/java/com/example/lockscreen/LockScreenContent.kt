@@ -1,9 +1,14 @@
 package com.example.lockscreen
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,12 +30,19 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,24 +57,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.data.LockClockStyle
 import com.example.core.ui.GlassCard
 import com.example.core.ui.GlassCircleButton
 import com.example.core.ui.WallpaperBackground
+import com.example.ui.theme.FlowMotion
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LocalGlassTokens
 import kotlinx.coroutines.delay
@@ -81,7 +101,10 @@ fun LockScreenContent(
     onDismissNotification: (String) -> Unit,
     onClearAll: () -> Unit,
     onSwipeUnlock: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMediaPlayPause: () -> Unit = {},
+    onMediaNext: () -> Unit = {},
+    onDismissScamTip: () -> Unit = {}
 ) {
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.showSeconds) {
@@ -91,9 +114,11 @@ fun LockScreenContent(
         }
     }
 
-    val timePattern = if (state.showSeconds) "HH:mm:ss" else "HH:mm"
-    val timeText = remember(nowMillis, timePattern) {
-        SimpleDateFormat(timePattern, Locale.getDefault()).format(Date(nowMillis))
+    val hourText = remember(nowMillis) { SimpleDateFormat("HH", Locale.getDefault()).format(Date(nowMillis)) }
+    val minuteText = remember(nowMillis) { SimpleDateFormat("mm", Locale.getDefault()).format(Date(nowMillis)) }
+    val timeText = remember(nowMillis, state.showSeconds) {
+        val pattern = if (state.showSeconds) "HH:mm:ss" else "HH:mm"
+        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(nowMillis))
     }
     val dateText = remember(nowMillis) {
         SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date(nowMillis))
@@ -101,9 +126,27 @@ fun LockScreenContent(
 
     val clockWeight = remember(state.clockWeight) { FontWeight(state.clockWeight.numericWeight) }
     val clockColor = remember(state.clockColorHex) { Color(state.clockColorHex) }
-    val palette = LocalGlassTokens.current.palette
+    val tokens = LocalGlassTokens.current
+    val palette = tokens.palette
 
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var isUnlockingMorph by remember { mutableStateOf(false) }
+    var flowExpanded by remember { mutableStateOf(false) }
+
+    // Fluid shared-style clock morph toward top-left home position when unlocking
+    val unlockProgress by animateFloatAsState(
+        targetValue = if (isUnlockingMorph) 1f else 0f,
+        animationSpec = FlowMotion.snappySpring(),
+        label = "clock_unlock_morph"
+    )
+
+    LaunchedEffect(isUnlockingMorph) {
+        if (isUnlockingMorph) {
+            delay(180L)
+            isUnlockingMorph = false
+            onSwipeUnlock()
+        }
+    }
 
     Box(
         modifier = modifier
@@ -111,15 +154,15 @@ fun LockScreenContent(
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = {
-                        if (dragOffsetY < -140f) {
-                            onSwipeUnlock()
+                        if (dragOffsetY < -130f) {
+                            isUnlockingMorph = true
                         }
                         dragOffsetY = 0f
                     },
                     onDragCancel = { dragOffsetY = 0f },
                     onVerticalDrag = { _, dragAmount ->
                         if (dragAmount < 0 || dragOffsetY < 0) {
-                            dragOffsetY = (dragOffsetY + dragAmount).coerceIn(-360f, 0f)
+                            dragOffsetY = (dragOffsetY + dragAmount).coerceIn(-380f, 0f)
                         }
                     }
                 )
@@ -135,100 +178,225 @@ fun LockScreenContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .offset { IntOffset(0, (dragOffsetY * 0.45f).roundToInt()) }
+                .offset { IntOffset(0, (dragOffsetY * 0.42f).roundToInt()) }
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            if (isPreviewMode) {
-                GlassCard(
-                    onClick = onSwipeUnlock,
-                    cornerRadius = 20.dp,
-                    contentPadding = 10.dp,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .testTag("lock_preview_close")
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close preview",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Exit Preview",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White
-                        )
+            // Top Flow Pill + optional Preview Exit button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (state.showFlowPill) {
+                    val hasMedia = state.media.hasSession
+                    Box(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .animateContentSize(animationSpec = FlowMotion.bouncySpring())
+                            .clip(RoundedCornerShape(30.dp))
+                            .background(Color.Black.copy(alpha = 0.56f))
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.28f),
+                                shape = RoundedCornerShape(30.dp)
+                            )
+                            .clickable { flowExpanded = !flowExpanded }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("lock_flow_pill")
+                    ) {
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (hasMedia && state.media.isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
+                                    contentDescription = "Flow activity",
+                                    tint = tokens.accentColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (hasMedia) state.media.title else "Flow • ${state.groupedNotifications.sumOf { it.items.size }} updates",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (flowExpanded && hasMedia) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = state.media.artist.ifBlank { state.media.appName },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    IconButton(onClick = onMediaPlayPause) {
+                                        Icon(
+                                            imageVector = if (state.media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            contentDescription = stringResource(R.string.cd_play_pause),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    IconButton(onClick = onMediaNext) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SkipNext,
+                                            contentDescription = stringResource(R.string.cd_skip_next),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+
+                if (isPreviewMode) {
+                    GlassCard(
+                        onClick = { isUnlockingMorph = true },
+                        cornerRadius = 24.dp,
+                        contentPadding = 10.dp,
+                        modifier = Modifier.testTag("lock_preview_close")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Exit preview", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Exit", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            Text(
-                text = dateText,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.4.sp
-                ),
-                color = clockColor.copy(alpha = 0.92f)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = timeText,
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontFamily = InterFontFamily,
-                    fontSize = if (state.showSeconds) 62.sp else 86.sp,
-                    lineHeight = 92.sp,
-                    fontWeight = clockWeight,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = clockColor
-            )
+            // Clock Hero supporting 5 Living Flow styles with unlock morph
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val scale = 1f - (unlockProgress * 0.32f)
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = -unlockProgress * 90f
+                        translationX = -unlockProgress * 85f
+                        alpha = 1f - (unlockProgress * 0.55f)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = dateText,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = clockColor.copy(alpha = 0.88f)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    LockClockRenderer(
+                        style = state.clockStyle,
+                        hourText = hourText,
+                        minuteText = minuteText,
+                        timeText = timeText,
+                        weight = clockWeight,
+                        color = clockColor
+                    )
+                }
+            }
 
             state.statusMessage?.let { msg ->
                 Spacer(modifier = Modifier.height(8.dp))
                 GlassCard(elevated = true, contentPadding = 10.dp) {
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.contentPrimary
-                    )
+                    Text(text = msg, style = MaterialTheme.typography.labelMedium, color = palette.contentPrimary)
                 }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Notification stack grouped by app
-            if (state.groupedNotifications.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Notifications",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
-                    TextButton(onClick = onClearAll) {
-                        Text(text = "Clear all", color = Color.White.copy(alpha = 0.9f))
+            // Notification stack + honest Scam-Safety Tip Card
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (state.showScamSafetyTip) {
+                    item(key = "scam_safety_tip") {
+                        GlassCard(
+                            elevated = true,
+                            cornerRadius = 28.dp,
+                            contentPadding = 14.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = "Safety tip",
+                                    tint = tokens.accentColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Safety Tip",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = palette.contentPrimary
+                                    )
+                                    Text(
+                                        text = "Never share one-time codes or screen access with unexpected callers. Banks won't ask for your PIN.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.contentSecondary
+                                    )
+                                }
+                                IconButton(onClick = onDismissScamTip) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Dismiss tip",
+                                        tint = palette.contentSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentPadding = PaddingValues(vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                if (state.groupedNotifications.isNotEmpty()) {
+                    item(key = "notif_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Notifications",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                            TextButton(onClick = onClearAll) {
+                                Text(text = "Clear all", color = Color.White.copy(alpha = 0.9f))
+                            }
+                        }
+                    }
+
                     state.groupedNotifications.forEach { group ->
                         items(group.items, key = { it.key }) { item ->
                             val dismissState = rememberSwipeToDismissBoxState(
@@ -245,6 +413,7 @@ fun LockScreenContent(
                                 content = {
                                     GlassCard(
                                         elevated = true,
+                                        cornerRadius = 28.dp,
                                         contentPadding = 14.dp,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -291,45 +460,32 @@ fun LockScreenContent(
                             )
                         }
                     }
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(visible = true, enter = fadeIn(), exit = fadeOut()) {
-                        GlassCard(
-                            contentPadding = 14.dp,
-                            modifier = Modifier.padding(bottom = 18.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.NotificationsNone,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.8f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "All caught up • Grant Notification Access for live alerts",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White.copy(alpha = 0.85f)
-                                )
+                } else {
+                    item(key = "empty_notif") {
+                        AnimatedVisibility(visible = true, enter = fadeIn(), exit = fadeOut()) {
+                            GlassCard(cornerRadius = 28.dp, contentPadding = 14.dp) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.NotificationsNone, contentDescription = null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = "All caught up • Swipe up to unlock",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White.copy(alpha = 0.85f)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Bottom quick action corners + Swipe-up unlock bar
+            // Bottom elastic shortcuts + swipe-up hint
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -338,33 +494,35 @@ fun LockScreenContent(
                     contentDescription = stringResource(R.string.cd_flashlight_shortcut),
                     active = state.flashlightOn,
                     activeColor = Color.White,
-                    size = 56.dp,
+                    size = 58.dp,
                     tag = "lock_flashlight_button",
                     onClick = onToggleFlashlight
                 )
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier
+                        .clickable { isUnlockingMorph = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowUp,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = stringResource(R.string.hint_swipe_unlock),
+                        text = if (state.appPinEnabled) "Swipe up for PIN pad" else stringResource(R.string.hint_swipe_unlock),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.85f)
+                        color = Color.White.copy(alpha = 0.88f)
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
-                            .width(110.dp)
+                            .width(116.dp)
                             .height(5.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.72f))
+                            .background(Color.White.copy(alpha = 0.78f))
                     )
                 }
 
@@ -372,7 +530,7 @@ fun LockScreenContent(
                     icon = Icons.Rounded.CameraAlt,
                     contentDescription = stringResource(R.string.cd_camera_shortcut),
                     active = false,
-                    size = 56.dp,
+                    size = 58.dp,
                     tag = "lock_camera_button",
                     onClick = onOpenCamera
                 )
@@ -384,6 +542,126 @@ fun LockScreenContent(
                 color = Color.White.copy(alpha = 0.56f),
                 modifier = Modifier.padding(bottom = 8.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun LockClockRenderer(
+    style: LockClockStyle,
+    hourText: String,
+    minuteText: String,
+    timeText: String,
+    weight: FontWeight,
+    color: Color
+) {
+    when (style) {
+        LockClockStyle.STACKED -> {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = hourText,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = InterFontFamily,
+                        fontSize = 104.sp,
+                        lineHeight = 96.sp,
+                        fontWeight = weight,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = color
+                )
+                Text(
+                    text = minuteText,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = InterFontFamily,
+                        fontSize = 104.sp,
+                        lineHeight = 94.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = color.copy(alpha = 0.92f)
+                )
+            }
+        }
+        LockClockStyle.OUTLINED -> {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = InterFontFamily,
+                    fontSize = 84.sp,
+                    lineHeight = 88.sp,
+                    fontWeight = FontWeight.Bold,
+                    drawStyle = Stroke(width = 4f),
+                    fontFeatureSettings = "tnum"
+                ),
+                color = color,
+                textAlign = TextAlign.Center
+            )
+        }
+        LockClockStyle.BOLD -> {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = InterFontFamily,
+                    fontSize = 90.sp,
+                    lineHeight = 94.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-4).sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = color
+            )
+        }
+        LockClockStyle.MINIMAL -> {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = InterFontFamily,
+                    fontSize = 68.sp,
+                    lineHeight = 72.sp,
+                    fontWeight = FontWeight.Thin,
+                    letterSpacing = 1.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = color
+            )
+        }
+        LockClockStyle.DEPTH -> {
+            Box(contentAlignment = Alignment.BottomCenter) {
+                Text(
+                    text = timeText,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = InterFontFamily,
+                        fontSize = 96.sp,
+                        lineHeight = 100.sp,
+                        fontWeight = weight,
+                        letterSpacing = (-3).sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = color,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+                // Translucent foreground refractive horizon crest overlapping clock baseline for depth
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                ) {
+                    val path = Path().apply {
+                        moveTo(0f, size.height * 0.65f)
+                        quadraticTo(size.width * 0.35f, 0f, size.width * 0.65f, size.height * 0.45f)
+                        quadraticTo(size.width * 0.85f, size.height * 0.72f, size.width, size.height * 0.25f)
+                        lineTo(size.width, size.height)
+                        lineTo(0f, size.height)
+                        close()
+                    }
+                    drawPath(
+                        path = path,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent)
+                        )
+                    )
+                }
+            }
         }
     }
 }
