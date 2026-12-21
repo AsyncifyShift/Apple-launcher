@@ -37,6 +37,36 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
 
+      - name: Ensure Android SDK 37 is installed
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "::error::ANDROID_SDK_ROOT / ANDROID_HOME is not set."
+            exit 1
+          fi
+
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          elif command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          else
+            echo "::error::sdkmanager not found under $SDK_ROOT or PATH."
+            exit 1
+          fi
+
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+
+          if [ ! -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -d "$SDK_ROOT/platforms/android-37" ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" || \
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37"
+          fi
+
+          if [ ! -d "$SDK_ROOT/build-tools/37.0.0" ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;37.0.0"
+          fi
+
       - name: Build Signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks

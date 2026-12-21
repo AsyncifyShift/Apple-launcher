@@ -43,11 +43,57 @@ jobs:
             fi
           fi
 
+      - name: Ensure Android SDK 37 is installed
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "::error::ANDROID_SDK_ROOT / ANDROID_HOME is not set."
+            exit 1
+          fi
+
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          elif command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          else
+            echo "::error::sdkmanager not found under $SDK_ROOT or PATH."
+            exit 1
+          fi
+
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+
+          if [ ! -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -d "$SDK_ROOT/platforms/android-37" ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" || \
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37"
+          fi
+
+          if [ ! -d "$SDK_ROOT/build-tools/37.0.0" ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;37.0.0"
+          fi
+
+      - name: Cache Robolectric runtime JARs
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
+
       - name: Run Lint
-        run: ./gradlew :app:lintDebug
+        run: ./gradlew :app:lintDebug --stacktrace
 
       - name: Run Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Upload Test Reports on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
 
       - name: Assemble Debug APK
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug --stacktrace
