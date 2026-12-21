@@ -1,0 +1,22 @@
+build:
+  maxIssues: 0
+
+style:
+  MaxLineLength:
+    active: true
+    maxLineLength: 140
+  MagicNumber:
+    active: false
+
+complexity:
+  LongMethod:
+    active: true
+    threshold: 160
+  TooManyFunctions:
+    active: true
+    thresholdInFiles: 20
+
+naming:
+  FunctionNaming:
+    active: true
+    ignoreAnnotated: ['Composable']

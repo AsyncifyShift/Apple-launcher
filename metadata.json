@@ -1,0 +1,6 @@
+{
+  "name": "GlassUI",
+  "description": "Open-source frosted glass launcher, overlay Control Center panel, and customizable lock screen experience for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
