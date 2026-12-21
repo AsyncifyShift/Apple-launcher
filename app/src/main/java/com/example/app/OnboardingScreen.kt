@@ -99,8 +99,9 @@ fun OnboardingScreen(
         WallpaperBackground(
             presetId = wallpaperId,
             customUri = customWallpaperUri,
-            blurStrength = 0.48f,
-            scrimAlpha = if (palette.isDark) 0.42f else 0.24f
+            blurStrength = tokens.blurStrength.coerceAtLeast(0.48f),
+            scrimAlpha = if (palette.isDark) 0.22f else 0.12f,
+            meshOverlayAlpha = 0.30f
         )
 
         Column(

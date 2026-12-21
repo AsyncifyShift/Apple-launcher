@@ -282,6 +282,8 @@ fun GlassUiApp(
                 state = controlState,
                 tileDensity = settings.tileDensity,
                 tileOrder = settings.tileOrder,
+                wallpaperId = settings.homeWallpaperId,
+                customWallpaperUri = settings.homeCustomWallpaperUri,
                 onTileOrderChange = settingsVm::setTileOrder,
                 onWifi = controlVm::onWifiClicked,
                 onBluetooth = controlVm::onBluetoothClicked,

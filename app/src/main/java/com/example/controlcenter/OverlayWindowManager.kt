@@ -2,6 +2,7 @@ package com.example.controlcenter
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
@@ -20,6 +21,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 /**
  * Lifecycle-safe host for ComposeView inside an AccessibilityService overlay window.
+ * On Android 12+ (API 31+), enables real SurfaceFlinger window blur behind the overlay.
  * Cleans up views and destroys lifecycle state in release() to prevent memory leaks.
  */
 class OverlayWindowManager(
@@ -32,7 +34,7 @@ class OverlayWindowManager(
 
     val isShowing: Boolean get() = panelView != null
 
-    fun showPanel(content: @Composable () -> Unit) {
+    fun showPanel(blurRadiusPx: Int = 64, content: @Composable () -> Unit) {
         if (panelView != null) return
 
         val owner = OverlayLifecycleOwner().apply { onStart() }
@@ -43,15 +45,23 @@ class OverlayWindowManager(
             setContent(content)
         }
 
+        val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadiusPx > 0) {
+                WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            } else 0
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             overlayType,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            flags,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadiusPx > 0) {
+                blurBehindRadius = blurRadiusPx
+            }
         }
 
         runCatching {

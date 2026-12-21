@@ -1,5 +1,6 @@
 package com.example.ui.theme
 
+import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.example.core.data.GlassThemeMode
 
 object FlowMotion {
+    const val PRESS_SCALE = 0.95f
+
     fun <T> bouncySpring() = spring<T>(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessMediumLow
@@ -38,9 +41,16 @@ object FlowMotion {
 data class GlassDesignTokens(
     val palette: GlassPalette,
     val cornerRadius: Dp,
+    val tileCornerRadius: Dp,
+    val sliderCornerRadius: Dp,
     val blurStrength: Float,
+    val maxBlurDp: Dp,
     val transparency: Float,
+    val borderWidth: Dp,
     val accentColor: Color,
+    val accentGradientEnd: Color,
+    val pressScale: Float,
+    val supportsRealtimeBlur: Boolean,
     val reduceEffects: Boolean,
     val easyMode: Boolean
 )
@@ -49,9 +59,16 @@ val LocalGlassTokens = staticCompositionLocalOf {
     GlassDesignTokens(
         palette = darkGlassPalette(FlowSky),
         cornerRadius = 30.dp,
+        tileCornerRadius = 28.dp,
+        sliderCornerRadius = 38.dp,
         blurStrength = 0.78f,
+        maxBlurDp = 28.dp,
         transparency = 0.55f,
+        borderWidth = 1.dp,
         accentColor = FlowSky,
+        accentGradientEnd = accentGradientCompanion(FlowSky),
+        pressScale = FlowMotion.PRESS_SCALE,
+        supportsRealtimeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
         reduceEffects = false,
         easyMode = false
     )
@@ -74,12 +91,15 @@ fun GlassUITheme(
         GlassThemeMode.LIGHT -> false
     }
 
-    val effectiveTransparency = if (reduceEffects) transparency.coerceAtMost(0.28f) else transparency
+    val effectiveTransparency = if (reduceEffects) transparency.coerceAtMost(0.28f) else transparency.coerceIn(0.15f, 0.9f)
+    val realtimeBlur = !reduceEffects && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val companionAccent = accentGradientCompanion(accentColor)
+
     val colorScheme = if (isDark) {
         darkColorScheme(
             primary = accentColor,
             onPrimary = Color(0xFF041322),
-            secondary = FlowIris,
+            secondary = companionAccent,
             onSecondary = Color.White,
             background = DeepObsidian,
             onBackground = TextLightPrimary,
@@ -87,13 +107,13 @@ fun GlassUITheme(
             onSurface = TextLightPrimary,
             surfaceVariant = SmokedGlassDark,
             onSurfaceVariant = TextLightSecondary,
-            outline = Color(0x4DFFFFFF)
+            outline = Color.White.copy(alpha = 0.28f)
         )
     } else {
         lightColorScheme(
             primary = accentColor,
             onPrimary = Color.White,
-            secondary = FlowAzure,
+            secondary = companionAccent,
             onSecondary = Color.White,
             background = MistWhite,
             onBackground = TextDarkPrimary,
@@ -106,9 +126,10 @@ fun GlassUITheme(
     }
 
     val radius = cornerRadiusDp.coerceIn(20f, 36f).dp
+    val tileRadius = cornerRadiusDp.coerceIn(28f, 36f).dp
     val shapes = Shapes(
-        small = RoundedCornerShape((radius * 0.6f).coerceAtLeast(14.dp)),
-        medium = RoundedCornerShape((radius * 0.85f).coerceAtLeast(20.dp)),
+        small = RoundedCornerShape((radius * 0.65f).coerceAtLeast(16.dp)),
+        medium = RoundedCornerShape((radius * 0.9f).coerceAtLeast(24.dp)),
         large = RoundedCornerShape(radius),
         extraLarge = RoundedCornerShape((radius * 1.2f).coerceAtMost(42.dp))
     )
@@ -121,9 +142,16 @@ fun GlassUITheme(
     val tokens = GlassDesignTokens(
         palette = palette,
         cornerRadius = radius,
+        tileCornerRadius = tileRadius,
+        sliderCornerRadius = 40.dp,
         blurStrength = if (reduceEffects) 0f else blurStrength.coerceIn(0f, 1f),
-        transparency = effectiveTransparency.coerceIn(0.15f, 0.9f),
+        maxBlurDp = 28.dp,
+        transparency = effectiveTransparency,
+        borderWidth = 1.dp,
         accentColor = accentColor,
+        accentGradientEnd = companionAccent,
+        pressScale = FlowMotion.PRESS_SCALE,
+        supportsRealtimeBlur = realtimeBlur,
         reduceEffects = reduceEffects,
         easyMode = easyMode
     )

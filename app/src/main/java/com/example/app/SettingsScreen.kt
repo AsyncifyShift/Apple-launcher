@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Shield
@@ -40,9 +39,9 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,8 +75,10 @@ import com.example.core.data.TileLayoutDensity
 import com.example.core.data.WallpaperPreset
 import com.example.core.ui.FloatingIslandNavBar
 import com.example.core.ui.GlassCard
+import com.example.core.ui.GlassCircleButton
 import com.example.core.ui.GlassSectionTitle
 import com.example.core.ui.IslandDestination
+import com.example.core.ui.LuminousMeshGradient
 import com.example.core.ui.WallpaperBackground
 import com.example.ui.theme.InterFontFamily
 import com.example.ui.theme.LocalGlassTokens
@@ -128,6 +129,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val tokens = LocalGlassTokens.current
     val palette = tokens.palette
+    val cardRadius = tokens.cornerRadius.coerceAtLeast(28.dp)
     var showOemTips by remember { mutableStateOf(false) }
 
     val homePhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -144,11 +146,13 @@ fun SettingsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Real-time blurred colorful wallpaper + mesh gradient driven directly by Settings blurStrength
         WallpaperBackground(
             presetId = settings.homeWallpaperId,
             customUri = settings.homeCustomWallpaperUri,
-            blurStrength = if (settings.reduceEffects) 0f else 0.55f,
-            scrimAlpha = if (palette.isDark) 0.42f else 0.28f
+            blurStrength = if (settings.reduceEffects) 0f else settings.blurStrength,
+            scrimAlpha = if (palette.isDark) 0.22f else 0.12f,
+            meshOverlayAlpha = 0.34f
         )
 
         Column(
@@ -160,17 +164,28 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = palette.contentPrimary)
-                }
-                Text("GlassUI Studio", style = MaterialTheme.typography.titleMedium, color = palette.contentPrimary)
-                IconButton(onClick = onOpenControlCenter) {
-                    Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.cd_open_control_center), tint = palette.contentPrimary)
-                }
+                GlassCircleButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                    size = 48.dp,
+                    tag = "settings_back_button",
+                    onClick = onBack
+                )
+                Text(
+                    text = "GlassUI Studio",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = palette.contentPrimary
+                )
+                GlassCircleButton(
+                    icon = Icons.Rounded.Tune,
+                    contentDescription = stringResource(R.string.cd_open_control_center),
+                    size = 48.dp,
+                    onClick = onOpenControlCenter
+                )
             }
 
             Column(
@@ -178,43 +193,67 @@ fun SettingsScreen(
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (!toastMessage.isNullOrBlank()) {
-                    GlassCard(elevated = true, contentPadding = 12.dp, onClick = onClearToast) {
+                    GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 12.dp, onClick = onClearToast) {
                         Text(text = toastMessage, style = MaterialTheme.typography.bodyMedium, color = tokens.accentColor)
                     }
                 }
 
-                // Live Interactive Preview of Blur, Transparency, Radius & Clock Style
-                GlassCard(elevated = true, activeGlow = true, contentPadding = 18.dp) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                // Live Interactive Preview over vivid colorful orbs so glass alpha/border/shadow/blur shine immediately
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(166.dp)
+                        .clip(RoundedCornerShape(cardRadius))
+                        .border(1.dp, palette.surfaceBorderTop, RoundedCornerShape(cardRadius))
+                ) {
+                    LuminousMeshGradient(
+                        presetId = settings.homeWallpaperId,
+                        isDark = palette.isDark,
+                        alpha = 1f
+                    )
+                    GlassCard(
+                        elevated = true,
+                        activeGlow = true,
+                        cornerRadius = cardRadius,
+                        contentPadding = 16.dp,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
                     ) {
-                        Text(
-                            text = "LIVE LUMINOUS PREVIEW • ${settings.lockClockStyle.label.uppercase()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.contentSecondary
-                        )
-                        val previewStyle = MaterialTheme.typography.displayMedium.copy(
-                            fontFamily = InterFontFamily,
-                            fontSize = 48.sp,
-                            fontWeight = FontWeight(settings.lockClockWeight.numericWeight),
-                            drawStyle = if (settings.lockClockStyle == LockClockStyle.OUTLINED) Stroke(width = 3f) else null
-                        )
-                        Text("10:42", style = previewStyle, color = Color(settings.lockClockColorHex))
-                        Text(
-                            text = "Blur ${(settings.blurStrength * 100).roundToInt()}%  •  Alpha ${((1f - settings.glassTransparency) * 100).roundToInt()}%  •  Radius ${settings.cornerRadiusDp.roundToInt()}dp",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tokens.accentColor
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "LIVE GLASS PREVIEW • ${settings.lockClockStyle.label.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.contentSecondary
+                            )
+                            val basePreview = MaterialTheme.typography.displayMedium.copy(
+                                fontFamily = InterFontFamily,
+                                fontSize = 46.sp,
+                                fontWeight = FontWeight(settings.lockClockWeight.numericWeight)
+                            )
+                            val previewStyle = if (settings.lockClockStyle == LockClockStyle.OUTLINED) {
+                                basePreview.copy(drawStyle = Stroke(width = 3f))
+                            } else basePreview
+                            Text("10:42", style = previewStyle, color = Color(settings.lockClockColorHex))
+                            Text(
+                                text = "Blur ${(settings.blurStrength * 100).roundToInt()}%  •  Alpha ${((1f - settings.glassTransparency) * 100).roundToInt()}%  •  ${settings.cornerRadiusDp.roundToInt()}dp",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.accentColor
+                            )
+                        }
                     }
                 }
 
                 if (settings.safeModeLockedOff) {
-                    GlassCard(elevated = true, contentPadding = 14.dp) {
+                    GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 14.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Safe-Mode Escape Active", style = MaterialTheme.typography.titleSmall, color = SignalActiveAmber)
                             Text("Custom Lock Screen was disabled via volume-button escape or settings.", style = MaterialTheme.typography.bodyMedium, color = palette.contentSecondary)
@@ -223,15 +262,15 @@ fun SettingsScreen(
                     }
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassCard(onClick = onOpenOnboarding, elevated = true, modifier = Modifier.weight(1f), contentPadding = 12.dp) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GlassCard(onClick = onOpenOnboarding, elevated = true, cornerRadius = cardRadius, modifier = Modifier.weight(1f), contentPadding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Shield, contentDescription = null, tint = tokens.accentColor, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Permissions", style = MaterialTheme.typography.labelLarge, color = palette.contentPrimary)
                         }
                     }
-                    GlassCard(onClick = onOpenLockPreview, elevated = true, modifier = Modifier.weight(1f), contentPadding = 12.dp) {
+                    GlassCard(onClick = onOpenLockPreview, elevated = true, cornerRadius = cardRadius, modifier = Modifier.weight(1f), contentPadding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Lock, contentDescription = null, tint = tokens.accentColor, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -242,7 +281,7 @@ fun SettingsScreen(
 
                 // Luminous Surface & Performance
                 GlassSectionTitle("Luminous Glass & Motion")
-                GlassCard(elevated = true, contentPadding = 14.dp) {
+                GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Theme Mode", style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -269,7 +308,7 @@ fun SettingsScreen(
                                         .background(accent.color)
                                         .border(
                                             width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) Color.White else Color.Transparent,
+                                            color = if (selected) Color.White else Color.White.copy(alpha = 0.25f),
                                             shape = CircleShape
                                         )
                                         .clickable { onAccentChange(accent) }
@@ -279,11 +318,11 @@ fun SettingsScreen(
 
                         SliderRow("Blur Strength", "${(settings.blurStrength * 100).roundToInt()}%", settings.blurStrength, 0f..1f, onBlurChange)
                         SliderRow("Glass Transparency", "${(settings.glassTransparency * 100).roundToInt()}%", settings.glassTransparency, 0.15f..0.9f, onTransparencyChange)
-                        SliderRow("Corner Radius", "${settings.cornerRadiusDp.roundToInt()} dp", settings.cornerRadiusDp, 20f..36f, onCornerRadiusChange)
+                        SliderRow("Corner Radius", "${settings.cornerRadiusDp.roundToInt()} dp", settings.cornerRadiusDp, 28f..36f, onCornerRadiusChange)
 
                         ModuleSwitchRow(
                             title = "Reduce Effects",
-                            subtitle = "Disables blur, grain & spotlights for low-end devices",
+                            subtitle = "Uses opaque tinted glass & skips blur/shadows",
                             checked = settings.reduceEffects,
                             onCheckedChange = onReduceEffectsToggle
                         )
@@ -296,9 +335,9 @@ fun SettingsScreen(
                     }
                 }
 
-                // Secondary App PIN Layer (honest explanation!)
+                // Secondary App PIN Layer
                 GlassSectionTitle("GlassUI PIN (Optional Extra Layer)")
-                GlassCard(elevated = true, contentPadding = 14.dp) {
+                GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = "This never reads, checks, or replaces your real Android PIN. After entering your GlassUI PIN, Android's own PIN or biometric keyguard is still required.",
@@ -330,7 +369,7 @@ fun SettingsScreen(
 
                 // Lock Screen Clock & Flow Pill
                 GlassSectionTitle("Lock Screen Style")
-                GlassCard(elevated = true, contentPadding = 14.dp) {
+                GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         WallpaperPresetStrip(settings.lockWallpaperId, settings.lockCustomWallpaperUri != null, onLockWallpaperPreset)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -380,7 +419,7 @@ fun SettingsScreen(
 
                 // Modules & Launcher Layout
                 GlassSectionTitle("Modules & Bento Layout")
-                GlassCard(elevated = true, contentPadding = 14.dp) {
+                GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ModuleSwitchRow("Launcher Home", "Grid, dock, folders, search, widgets", settings.launcherEnabled) { onModuleToggle(GlassModule.LAUNCHER, it) }
                         ModuleSwitchRow("Control Center Overlay", "Top-right swipe bento panel", settings.controlCenterEnabled) { onModuleToggle(GlassModule.CONTROL_CENTER, it) }
@@ -407,7 +446,7 @@ fun SettingsScreen(
 
                 // Home Wallpaper
                 GlassSectionTitle("Home Wallpaper")
-                GlassCard(elevated = true, contentPadding = 14.dp) {
+                GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 16.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         WallpaperPresetStrip(settings.homeWallpaperId, settings.homeCustomWallpaperUri != null, onHomeWallpaperPreset)
                         TextButton(onClick = { homePhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
@@ -420,7 +459,7 @@ fun SettingsScreen(
 
                 if (settings.hiddenPackages.isNotEmpty()) {
                     GlassSectionTitle("Hidden Apps")
-                    GlassCard(elevated = true, contentPadding = 14.dp) {
+                    GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 16.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             settings.hiddenPackages.forEach { pkg ->
                                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -436,7 +475,7 @@ fun SettingsScreen(
                     }
                 }
 
-                GlassCard(onClick = { showOemTips = true }, elevated = true, contentPadding = 14.dp) {
+                GlassCard(onClick = { showOemTips = true }, elevated = true, cornerRadius = cardRadius, contentPadding = 16.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.BatteryAlert, contentDescription = null, tint = tokens.accentColor)
                         Spacer(modifier = Modifier.width(10.dp))
@@ -453,7 +492,7 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 FloatingIslandNavBar(
@@ -496,13 +535,23 @@ private fun SliderRow(
     range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit
 ) {
-    val palette = LocalGlassTokens.current.palette
+    val tokens = LocalGlassTokens.current
+    val palette = tokens.palette
     Column {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(text = title, style = MaterialTheme.typography.titleSmall, color = palette.contentPrimary)
-            Text(text = valueText, style = MaterialTheme.typography.labelLarge, color = LocalGlassTokens.current.accentColor)
+            Text(text = valueText, style = MaterialTheme.typography.labelLarge, color = tokens.accentColor)
         }
-        Slider(value = value, onValueChange = onValueChange, valueRange = range)
+        Slider(
+            value = value.coerceIn(range),
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = tokens.accentColor,
+                inactiveTrackColor = palette.sliderTrack
+            )
+        )
     }
 }
 

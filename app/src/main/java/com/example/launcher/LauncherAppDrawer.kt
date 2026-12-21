@@ -67,7 +67,7 @@ fun LauncherAppDrawer(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.scrimColor.copy(alpha = 0.78f))
+            .background(palette.scrimColor.copy(alpha = 0.28f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp)

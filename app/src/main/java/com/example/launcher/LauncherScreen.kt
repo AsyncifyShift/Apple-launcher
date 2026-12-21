@@ -133,8 +133,13 @@ fun LauncherScreen(
         WallpaperBackground(
             presetId = wallpaperId,
             customUri = customWallpaperUri,
-            blurStrength = if (uiState.isDrawerOpen || uiState.activeFolderId != null) 0.72f else 0f,
-            scrimAlpha = if (palette.isDark) 0.24f else 0.14f
+            blurStrength = if (uiState.isDrawerOpen || uiState.activeFolderId != null) {
+                tokens.blurStrength.coerceAtLeast(0.75f)
+            } else {
+                (tokens.blurStrength * 0.24f).coerceAtMost(0.32f)
+            },
+            scrimAlpha = if (palette.isDark) 0.18f else 0.10f,
+            meshOverlayAlpha = 0.28f
         )
 
         Column(
@@ -167,7 +172,7 @@ fun LauncherScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GlassCard(cornerRadius = 28.dp, contentPadding = 6.dp) {
+                GlassCard(cornerRadius = 32.dp, shape = CircleShape, contentPadding = 6.dp) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -184,7 +189,7 @@ fun LauncherScreen(
                                     .clip(CircleShape)
                                     .border(
                                         width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) tokens.accentColor else Color.White.copy(alpha = 0.45f),
+                                        color = if (selected) tokens.accentColor else Color.White.copy(alpha = 0.48f),
                                         shape = CircleShape
                                     )
                                     .clickable { onSelectWallpaperPreset(preset) }
@@ -195,13 +200,17 @@ fun LauncherScreen(
 
                 GlassCard(
                     onClick = onOpenControlCenter,
-                    cornerRadius = 28.dp,
+                    cornerRadius = 32.dp,
+                    shape = CircleShape,
                     contentPadding = 10.dp,
                     elevated = true,
                     activeGlow = true,
                     modifier = Modifier.testTag("home_control_center_button")
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    ) {
                         Icon(Icons.Rounded.Apps, contentDescription = stringResource(R.string.cd_open_control_center), tint = palette.contentPrimary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Flow Panel", style = MaterialTheme.typography.labelLarge, color = palette.contentPrimary)
@@ -224,10 +233,10 @@ fun LauncherScreen(
 
             // Pinned-based Smart Suggestions Widget (honest, no fake AI)
             if (uiState.showSmartSuggestions && uiState.smartSuggestions.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 GlassCard(
                     elevated = true,
-                    cornerRadius = 28.dp,
+                    cornerRadius = tokens.cornerRadius.coerceAtLeast(28.dp),
                     contentPadding = 12.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -257,7 +266,7 @@ fun LauncherScreen(
             }
 
             if (uiState.folders.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -274,7 +283,7 @@ fun LauncherScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             HorizontalPager(
                 state = pagerState,
@@ -305,7 +314,11 @@ fun LauncherScreen(
                         }
                     }
                     if (pageApps.isEmpty()) {
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        GlassCard(
+                            elevated = true,
+                            cornerRadius = tokens.cornerRadius.coerceAtLeast(28.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
@@ -327,7 +340,7 @@ fun LauncherScreen(
                 }
             }
 
-            // Page dots + Search pill + Floating Island Nav Bar
+            // Page dots + Search pill + Floating Island Nav Bar (Launcher Dock)
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 if (pagerState.pageCount > 1) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -348,13 +361,15 @@ fun LauncherScreen(
                 if (uiState.showSearchPill) {
                     GlassCard(
                         onClick = { onSetDrawerOpen(true) },
-                        cornerRadius = 28.dp,
+                        cornerRadius = 32.dp,
+                        shape = CircleShape,
+                        elevated = true,
                         contentPadding = 10.dp,
                         modifier = Modifier.testTag("home_search_pill")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp)
                         ) {
                             Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.cd_search_apps), tint = palette.contentPrimary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -369,7 +384,7 @@ fun LauncherScreen(
                     isControlCenterOpen = false,
                     onSelect = onNavigateIsland
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
 
@@ -515,7 +530,8 @@ private fun AppGridIcon(
                 modifier = Modifier
                     .size(iconSize)
                     .clip(iconShape.toComposeShape())
-                    .background(palette.inactiveTileFill),
+                    .background(palette.inactiveTileFill)
+                    .border(1.dp, palette.surfaceBorderTop.copy(alpha = 0.5f), iconShape.toComposeShape()),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.Apps, contentDescription = app.label, tint = palette.contentPrimary)
@@ -552,6 +568,7 @@ private fun FolderTile(
     ) {
         GlassCard(
             cornerRadius = 22.dp,
+            elevated = true,
             contentPadding = 6.dp,
             modifier = Modifier.size(56.dp)
         ) {

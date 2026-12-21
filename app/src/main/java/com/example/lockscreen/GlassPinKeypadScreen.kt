@@ -77,6 +77,7 @@ import com.example.core.security.GlassPinManager
 import com.example.core.security.PinVerifyResult
 import com.example.core.ui.GlassCard
 import com.example.core.ui.WallpaperBackground
+import com.example.core.ui.layeredGlassShadow
 import com.example.ui.theme.FlowMotion
 import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.theme.SignalActiveCoral
@@ -262,8 +263,9 @@ fun GlassPinKeypadScreen(
         WallpaperBackground(
             presetId = wallpaperId,
             customUri = customWallpaperUri,
-            blurStrength = 0.72f,
-            scrimAlpha = 0.45f
+            blurStrength = tokens.blurStrength.coerceAtLeast(0.72f),
+            scrimAlpha = 0.24f,
+            meshOverlayAlpha = 0.34f
         )
 
         Column(
@@ -476,8 +478,9 @@ private fun DialPadGlassKey(
     val pressed by interactionSource.collectIsPressedAsState()
     var spot by remember { mutableStateOf<Offset?>(null) }
 
+    val palette = tokens.palette
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !tokens.reduceEffects) 0.9f else 1f,
+        targetValue = if (pressed && !tokens.reduceEffects) tokens.pressScale else 1f,
         animationSpec = FlowMotion.pressSpring(),
         label = "key_scale_$label"
     )
@@ -489,9 +492,31 @@ private fun DialPadGlassKey(
                 scaleX = scale
                 scaleY = scale
             }
+            .then(
+                if (!tokens.reduceEffects) {
+                    Modifier.layeredGlassShadow(
+                        cornerRadius = size / 2,
+                        ambientColor = palette.shadowAmbient,
+                        tightColor = palette.shadowTight,
+                        isCircle = true
+                    )
+                } else Modifier
+            )
             .size(size)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (enabled) 0.16f else 0.08f))
+            .background(
+                Brush.verticalGradient(
+                    if (enabled) listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.11f))
+                    else listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.04f))
+                )
+            )
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = if (enabled) 0.22f else 0.05f),
+                    0.35f to Color.Transparent,
+                    1f to Color.Transparent
+                )
+            )
             .then(
                 if (!tokens.reduceEffects) {
                     Modifier.pointerInput(Unit) {
@@ -516,9 +541,9 @@ private fun DialPadGlassKey(
                 }
             }
             .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.14f))
+                width = tokens.borderWidth,
+                brush = Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.05f))
                 ),
                 shape = CircleShape
             )
@@ -557,8 +582,9 @@ private fun DialPadIconKey(
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val palette = tokens.palette
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !tokens.reduceEffects) 0.9f else 1f,
+        targetValue = if (pressed && !tokens.reduceEffects) tokens.pressScale else 1f,
         animationSpec = FlowMotion.pressSpring(),
         label = "icon_key_scale"
     )
@@ -570,13 +596,27 @@ private fun DialPadIconKey(
                 scaleX = scale
                 scaleY = scale
             }
+            .then(
+                if (!tokens.reduceEffects) {
+                    Modifier.layeredGlassShadow(
+                        cornerRadius = size / 2,
+                        ambientColor = palette.shadowAmbient,
+                        tightColor = palette.shadowTight,
+                        isCircle = true
+                    )
+                } else Modifier
+            )
             .size(size)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.14f))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.10f))
+                )
+            )
             .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f))
+                width = tokens.borderWidth,
+                brush = Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.05f))
                 ),
                 shape = CircleShape
             )

@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
@@ -128,6 +126,7 @@ fun LockScreenContent(
     val clockColor = remember(state.clockColorHex) { Color(state.clockColorHex) }
     val tokens = LocalGlassTokens.current
     val palette = tokens.palette
+    val cardRadius = tokens.cornerRadius.coerceAtLeast(28.dp)
 
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var isUnlockingMorph by remember { mutableStateOf(false) }
@@ -171,8 +170,9 @@ fun LockScreenContent(
         WallpaperBackground(
             presetId = state.wallpaperId,
             customUri = state.customWallpaperUri,
-            blurStrength = state.depthBlur,
-            scrimAlpha = 0.2f
+            blurStrength = state.depthBlur.coerceAtLeast(tokens.blurStrength * 0.16f),
+            scrimAlpha = if (palette.isDark) 0.16f else 0.10f,
+            meshOverlayAlpha = 0.28f
         )
 
         Column(
@@ -186,7 +186,7 @@ fun LockScreenContent(
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Top Flow Pill + optional Preview Exit button
+            // Top Flow Pill built on reusable GlassCard + optional Preview Exit pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -194,22 +194,18 @@ fun LockScreenContent(
             ) {
                 if (state.showFlowPill) {
                     val hasMedia = state.media.hasSession
-                    Box(
+                    GlassCard(
+                        onClick = { flowExpanded = !flowExpanded },
+                        elevated = true,
+                        activeGlow = hasMedia && state.media.isPlaying,
+                        cornerRadius = 32.dp,
+                        contentPadding = 12.dp,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .animateContentSize(animationSpec = FlowMotion.bouncySpring())
-                            .clip(RoundedCornerShape(30.dp))
-                            .background(Color.Black.copy(alpha = 0.56f))
-                            .border(
-                                width = 1.dp,
-                                color = Color.White.copy(alpha = 0.28f),
-                                shape = RoundedCornerShape(30.dp)
-                            )
-                            .clickable { flowExpanded = !flowExpanded }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
                             .testTag("lock_flow_pill")
                     ) {
-                        Column {
+                        Column(modifier = Modifier.padding(horizontal = 4.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -223,7 +219,7 @@ fun LockScreenContent(
                                 Text(
                                     text = if (hasMedia) state.media.title else "Flow • ${state.groupedNotifications.sumOf { it.items.size }} updates",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White,
+                                    color = palette.contentPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -237,7 +233,7 @@ fun LockScreenContent(
                                     Text(
                                         text = state.media.artist.ifBlank { state.media.appName },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.72f),
+                                        color = palette.contentSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
@@ -246,7 +242,7 @@ fun LockScreenContent(
                                         Icon(
                                             imageVector = if (state.media.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                             contentDescription = stringResource(R.string.cd_play_pause),
-                                            tint = Color.White,
+                                            tint = palette.contentPrimary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -254,7 +250,7 @@ fun LockScreenContent(
                                         Icon(
                                             imageVector = Icons.Rounded.SkipNext,
                                             contentDescription = stringResource(R.string.cd_skip_next),
-                                            tint = Color.White,
+                                            tint = palette.contentPrimary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -267,16 +263,19 @@ fun LockScreenContent(
                 }
 
                 if (isPreviewMode) {
+                    Spacer(modifier = Modifier.width(10.dp))
                     GlassCard(
                         onClick = { isUnlockingMorph = true },
-                        cornerRadius = 24.dp,
+                        cornerRadius = 32.dp,
+                        shape = CircleShape,
+                        elevated = true,
                         contentPadding = 10.dp,
                         modifier = Modifier.testTag("lock_preview_close")
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Exit preview", tint = Color.White, modifier = Modifier.size(16.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Exit preview", tint = palette.contentPrimary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Exit", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            Text("Exit", style = MaterialTheme.typography.labelLarge, color = palette.contentPrimary)
                         }
                     }
                 }
@@ -284,7 +283,7 @@ fun LockScreenContent(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Clock Hero supporting 5 Living Flow styles with unlock morph
+            // Clock Hero supporting 5 styles with unlock morph
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -305,7 +304,7 @@ fun LockScreenContent(
                             fontWeight = FontWeight.Medium,
                             letterSpacing = 0.5.sp
                         ),
-                        color = clockColor.copy(alpha = 0.88f)
+                        color = clockColor.copy(alpha = 0.90f)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     LockClockRenderer(
@@ -321,26 +320,26 @@ fun LockScreenContent(
 
             state.statusMessage?.let { msg ->
                 Spacer(modifier = Modifier.height(8.dp))
-                GlassCard(elevated = true, contentPadding = 10.dp) {
+                GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 10.dp) {
                     Text(text = msg, style = MaterialTheme.typography.labelMedium, color = palette.contentPrimary)
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Notification stack + honest Scam-Safety Tip Card
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (state.showScamSafetyTip) {
                     item(key = "scam_safety_tip") {
                         GlassCard(
                             elevated = true,
-                            cornerRadius = 28.dp,
+                            cornerRadius = cardRadius,
                             contentPadding = 14.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -389,31 +388,29 @@ fun LockScreenContent(
                             Text(
                                 text = "Notifications",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = Color.White.copy(alpha = 0.88f)
+                                color = palette.contentPrimary
                             )
                             TextButton(onClick = onClearAll) {
-                                Text(text = "Clear all", color = Color.White.copy(alpha = 0.9f))
+                                Text(text = "Clear all", color = palette.contentPrimary)
                             }
                         }
                     }
 
                     state.groupedNotifications.forEach { group ->
                         items(group.items, key = { it.key }) { item ->
-                            val dismissState = rememberSwipeToDismissBoxState(
-                                confirmValueChange = { value ->
-                                    if (value != SwipeToDismissBoxValue.Settled) {
-                                        onDismissNotification(item.key)
-                                        true
-                                    } else false
+                            val dismissState = rememberSwipeToDismissBoxState()
+                            LaunchedEffect(dismissState.currentValue) {
+                                if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+                                    onDismissNotification(item.key)
                                 }
-                            )
+                            }
                             SwipeToDismissBox(
                                 state = dismissState,
                                 backgroundContent = {},
                                 content = {
                                     GlassCard(
                                         elevated = true,
-                                        cornerRadius = 28.dp,
+                                        cornerRadius = cardRadius,
                                         contentPadding = 14.dp,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -463,16 +460,16 @@ fun LockScreenContent(
                 } else {
                     item(key = "empty_notif") {
                         AnimatedVisibility(visible = true, enter = fadeIn(), exit = fadeOut()) {
-                            GlassCard(cornerRadius = 28.dp, contentPadding = 14.dp) {
+                            GlassCard(elevated = true, cornerRadius = cardRadius, contentPadding = 14.dp) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.NotificationsNone, contentDescription = null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.NotificationsNone, contentDescription = null, tint = palette.contentSecondary, modifier = Modifier.size(18.dp))
                                     Text(
                                         text = "All caught up • Swipe up to unlock",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.85f)
+                                        color = palette.contentPrimary
                                     )
                                 }
                             }
@@ -508,13 +505,13 @@ fun LockScreenContent(
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowUp,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.85f),
+                        tint = palette.contentPrimary.copy(alpha = 0.85f),
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
                         text = if (state.appPinEnabled) "Swipe up for PIN pad" else stringResource(R.string.hint_swipe_unlock),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.88f)
+                        color = palette.contentPrimary.copy(alpha = 0.88f)
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Box(
@@ -522,7 +519,7 @@ fun LockScreenContent(
                             .width(116.dp)
                             .height(5.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.78f))
+                            .background(palette.contentPrimary.copy(alpha = 0.78f))
                     )
                 }
 
@@ -539,7 +536,7 @@ fun LockScreenContent(
             Text(
                 text = "Hold Vol+ and Vol- together for safe-mode escape",
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.56f),
+                color = palette.contentSecondary,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
         }
@@ -640,7 +637,6 @@ private fun LockClockRenderer(
                     color = color,
                     modifier = Modifier.padding(bottom = 10.dp)
                 )
-                // Translucent foreground refractive horizon crest overlapping clock baseline for depth
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -657,7 +653,7 @@ private fun LockClockRenderer(
                     drawPath(
                         path = path,
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent)
+                            colors = listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)
                         )
                     )
                 }

@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Brightness6
@@ -55,7 +56,6 @@ import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,8 +70,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,14 +83,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.data.ControlTileId
 import com.example.core.data.TileLayoutDensity
+import com.example.core.data.WallpaperPreset
 import com.example.core.ui.GlassCard
 import com.example.core.ui.GlassCircleButton
 import com.example.core.ui.GlassToggleTile
+import com.example.core.ui.LuminousMeshGradient
+import com.example.core.ui.WallpaperBackground
+import com.example.core.ui.layeredGlassShadow
 import com.example.ui.theme.FlowMotion
 import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.theme.SignalActiveAmber
@@ -101,6 +109,8 @@ fun ControlCenterOverlay(
     state: ControlCenterState,
     tileDensity: TileLayoutDensity,
     tileOrder: List<ControlTileId>,
+    wallpaperId: String = WallpaperPreset.AURORA.id,
+    customWallpaperUri: String? = null,
     onTileOrderChange: (List<ControlTileId>) -> Unit,
     onWifi: () -> Unit,
     onBluetooth: () -> Unit,
@@ -122,12 +132,12 @@ fun ControlCenterOverlay(
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + scaleIn(
-            initialScale = 0.86f,
+            initialScale = 0.88f,
             transformOrigin = TransformOrigin(0.9f, 0.08f),
             animationSpec = FlowMotion.bouncySpring()
         ),
         exit = fadeOut() + scaleOut(
-            targetScale = 0.88f,
+            targetScale = 0.90f,
             transformOrigin = TransformOrigin(0.9f, 0.08f),
             animationSpec = FlowMotion.snappySpring()
         )
@@ -136,6 +146,9 @@ fun ControlCenterOverlay(
             state = state,
             tileDensity = tileDensity,
             tileOrder = tileOrder,
+            wallpaperId = wallpaperId,
+            customWallpaperUri = customWallpaperUri,
+            isSystemOverlay = false,
             onTileOrderChange = onTileOrderChange,
             onWifi = onWifi,
             onBluetooth = onBluetooth,
@@ -177,11 +190,15 @@ fun ControlCenterPanelContent(
     onMediaNext: () -> Unit,
     onClearNotice: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    wallpaperId: String = WallpaperPreset.AURORA.id,
+    customWallpaperUri: String? = null,
+    isSystemOverlay: Boolean = false
 ) {
     val tokens = LocalGlassTokens.current
     val palette = tokens.palette
     val accent = tokens.accentColor
+    val panelRadius = tokens.cornerRadius.coerceAtLeast(28.dp)
     var swipeUpAccum by remember { mutableFloatStateOf(0f) }
     var reorderMode by remember { mutableStateOf(false) }
 
@@ -211,7 +228,6 @@ fun ControlCenterPanelContent(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (palette.isDark) 0.58f else 0.34f))
             .clickable(onClick = onDismiss)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
@@ -226,6 +242,24 @@ fun ControlCenterPanelContent(
                 )
             }
     ) {
+        if (isSystemOverlay) {
+            // Let SurfaceFlinger real FLAG_BLUR_BEHIND show through with a soft colorful mesh wash
+            LuminousMeshGradient(
+                presetId = wallpaperId,
+                isDark = palette.isDark,
+                alpha = if (palette.isDark) 0.42f else 0.34f
+            )
+        } else {
+            // Real hardware-blurred wallpaper + colorful mesh gradient directly behind the frosted bento cards
+            WallpaperBackground(
+                presetId = wallpaperId,
+                customUri = customWallpaperUri,
+                blurStrength = tokens.blurStrength.coerceAtLeast(0.55f),
+                scrimAlpha = if (palette.isDark) 0.24f else 0.14f,
+                meshOverlayAlpha = 0.34f
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -234,9 +268,9 @@ fun ControlCenterPanelContent(
                 .verticalScroll(rememberScrollState())
                 .clickable(enabled = false) {}
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header with Reorder toggle + Close
+            // Header with Reorder pill + Close button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -245,20 +279,21 @@ fun ControlCenterPanelContent(
                 Column {
                     Text(
                         text = "Control Center",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
+                        color = palette.contentPrimary
                     )
                     Text(
                         text = if (reorderMode) "Tap arrows to reorder bento tiles" else "Swipe up or tap outside to close",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.6f)
+                        color = palette.contentSecondary
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassCard(
                         onClick = { reorderMode = !reorderMode },
-                        cornerRadius = 24.dp,
+                        cornerRadius = 28.dp,
                         contentPadding = 10.dp,
+                        elevated = true,
                         activeGlow = reorderMode,
                         modifier = Modifier.testTag("cc_reorder_button")
                     ) {
@@ -266,29 +301,29 @@ fun ControlCenterPanelContent(
                             Icon(
                                 imageVector = Icons.Rounded.DragIndicator,
                                 contentDescription = "Reorder tiles",
-                                tint = if (reorderMode) accent else Color.White,
+                                tint = if (reorderMode) accent else palette.contentPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (reorderMode) "Done" else "Reorder",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (reorderMode) accent else Color.White
+                                color = if (reorderMode) accent else palette.contentPrimary
                             )
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("cc_close_button")) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close_control_center),
-                            tint = Color.White
-                        )
-                    }
+                    GlassCircleButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_close_control_center),
+                        size = 48.dp,
+                        tag = "cc_close_button",
+                        onClick = onDismiss
+                    )
                 }
             }
 
             if (!state.statusNotice.isNullOrBlank()) {
-                GlassCard(elevated = true, contentPadding = 12.dp, onClick = onClearNotice) {
+                GlassCard(elevated = true, cornerRadius = panelRadius, contentPadding = 12.dp, onClick = onClearNotice) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -308,14 +343,14 @@ fun ControlCenterPanelContent(
             // Bento Top Row: Connectivity Capsule + Media Player Card
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 GlassCard(
                     modifier = Modifier
                         .weight(1f)
-                        .height(178.dp),
+                        .height(186.dp),
                     elevated = true,
-                    cornerRadius = 32.dp,
+                    cornerRadius = panelRadius.coerceAtLeast(30.dp),
                     contentPadding = 14.dp
                 ) {
                     Column(
@@ -328,7 +363,7 @@ fun ControlCenterPanelContent(
                                 contentDescription = "Wi-Fi panel",
                                 active = state.wifiEnabled,
                                 activeColor = SignalActiveBlue,
-                                size = 56.dp,
+                                size = 58.dp,
                                 tag = "cc_wifi_tile",
                                 onClick = onWifi
                             )
@@ -337,7 +372,7 @@ fun ControlCenterPanelContent(
                                 contentDescription = "Bluetooth settings",
                                 active = state.bluetoothEnabled,
                                 activeColor = SignalActiveBlue,
-                                size = 56.dp,
+                                size = 58.dp,
                                 tag = "cc_bluetooth_tile",
                                 onClick = onBluetooth
                             )
@@ -348,7 +383,7 @@ fun ControlCenterPanelContent(
                                 contentDescription = "Airplane mode settings",
                                 active = state.airplaneModeEnabled,
                                 activeColor = SignalActiveAmber,
-                                size = 56.dp,
+                                size = 58.dp,
                                 tag = "cc_airplane_tile",
                                 onClick = onAirplane
                             )
@@ -357,7 +392,7 @@ fun ControlCenterPanelContent(
                                 contentDescription = "Mobile data panel",
                                 active = state.mobileDataEnabled,
                                 activeColor = SignalActiveGreen,
-                                size = 56.dp,
+                                size = 58.dp,
                                 tag = "cc_data_tile",
                                 onClick = onMobileData
                             )
@@ -368,9 +403,9 @@ fun ControlCenterPanelContent(
                 GlassCard(
                     modifier = Modifier
                         .weight(1f)
-                        .height(178.dp),
+                        .height(186.dp),
                     elevated = true,
-                    cornerRadius = 32.dp,
+                    cornerRadius = panelRadius.coerceAtLeast(30.dp),
                     activeGlow = state.media.isPlaying,
                     contentPadding = 14.dp
                 ) {
@@ -381,15 +416,20 @@ fun ControlCenterPanelContent(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(36.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(accent.copy(alpha = 0.28f)),
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(accent.copy(alpha = 0.7f), tokens.accentGradientEnd.copy(alpha = 0.5f))
+                                        )
+                                    )
+                                    .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = if (state.media.isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
                                     contentDescription = null,
-                                    tint = accent,
+                                    tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -445,29 +485,33 @@ fun ControlCenterPanelContent(
                 }
             }
 
-            // Middle Row: Elastic-stretch Vertical Brightness & Volume Sliders
+            // Middle Row: Tall, Thick, Fully Rounded Glossy Sliders with Elastic Rubber-Band
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 ElasticVerticalSlider(
                     value = state.brightness,
                     icon = Icons.Rounded.Brightness6,
+                    label = "Brightness",
+                    fillColors = listOf(Color(0xFFFFFFFF), Color(0xFFFDE68A), Color(0xFFFBBF24)),
                     contentDescription = stringResource(R.string.cd_brightness_slider),
                     onValueChange = onBrightnessChange,
                     modifier = Modifier
                         .weight(1f)
-                        .height(178.dp)
+                        .height(204.dp)
                         .testTag("cc_brightness_slider")
                 )
                 ElasticVerticalSlider(
                     value = state.volume,
-                    icon = Icons.Rounded.VolumeUp,
+                    icon = Icons.AutoMirrored.Rounded.VolumeUp,
+                    label = "Volume",
+                    fillColors = listOf(Color(0xFFFFFFFF), accent.copy(alpha = 0.92f), tokens.accentGradientEnd),
                     contentDescription = stringResource(R.string.cd_volume_slider),
                     onValueChange = onVolumeChange,
                     modifier = Modifier
                         .weight(1f)
-                        .height(178.dp)
+                        .height(204.dp)
                         .testTag("cc_volume_slider")
                 )
             }
@@ -521,13 +565,13 @@ fun ControlCenterPanelContent(
                                 enabled = index > 0,
                                 onClick = { moveTile(index, -1) }
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Move tile earlier", tint = Color.White, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Move tile earlier", tint = palette.contentPrimary, modifier = Modifier.size(18.dp))
                             }
                             IconButton(
                                 enabled = index < orderedTiles.lastIndex,
                                 onClick = { moveTile(index, 1) }
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Move tile later", tint = Color.White, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Move tile later", tint = palette.contentPrimary, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -535,7 +579,7 @@ fun ControlCenterPanelContent(
             }
 
             if (tileDensity == TileLayoutDensity.COMPACT && !reorderMode) {
-                GlassCard(elevated = true, cornerRadius = 32.dp, contentPadding = 12.dp) {
+                GlassCard(elevated = true, cornerRadius = panelRadius.coerceAtLeast(30.dp), contentPadding = 12.dp) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         orderedTiles.forEach { id ->
                             val (icon, active, activeColor, tag, onClick) = when (id) {
@@ -557,7 +601,7 @@ fun ControlCenterPanelContent(
                 }
             } else {
                 orderedTiles.chunked(2).forEachIndexed { rowIdx, rowItems ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         rowItems.forEachIndexed { colIdx, id ->
                             tileVisual(id, rowIdx * 2 + colIdx, Modifier.weight(1f))
                         }
@@ -565,14 +609,14 @@ fun ControlCenterPanelContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .width(58.dp)
+                    .width(64.dp)
                     .height(5.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.5f))
+                    .background(palette.contentPrimary.copy(alpha = 0.45f))
             )
         }
     }
@@ -597,12 +641,17 @@ private data class CompactSpec(
 )
 
 /**
- * Oversized rounded vertical slider with rubber-band stretch when over-dragged past 0% or 100%.
+ * Tall, thick, fully-rounded glossy vertical slider:
+ * - Layered shadow + frosted glass track + 1dp gradient border
+ * - Smooth vertical gradient filling from the bottom with a glossy vertical shine highlight
+ * - Elastic rubber-band stretch on over-drag + haptics
  */
 @Composable
 private fun ElasticVerticalSlider(
     value: Float,
     icon: ImageVector,
+    label: String,
+    fillColors: List<Color>,
     contentDescription: String,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier
@@ -610,8 +659,9 @@ private fun ElasticVerticalSlider(
     val tokens = LocalGlassTokens.current
     val palette = tokens.palette
     val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape((tokens.cornerRadius * 1.15f).coerceAtLeast(28.dp))
+    val shape = RoundedCornerShape(tokens.sliderCornerRadius)
     val fillFraction = value.coerceIn(0f, 1f)
+    val useFallback = !tokens.supportsRealtimeBlur || tokens.reduceEffects
     var overStretch by remember { mutableFloatStateOf(0f) }
 
     val animatedStretch by animateFloatAsState(
@@ -619,21 +669,45 @@ private fun ElasticVerticalSlider(
         animationSpec = FlowMotion.bouncySpring(),
         label = "slider_rubber_stretch"
     )
+    val borderBrush = remember(palette.surfaceBorderTop, palette.surfaceBorderBottom) {
+        Brush.linearGradient(
+            listOf(
+                palette.surfaceBorderTop,
+                palette.surfaceBorderTop.copy(alpha = palette.surfaceBorderTop.alpha * 0.4f),
+                palette.surfaceBorderBottom
+            )
+        )
+    }
 
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleY = 1f + kotlin.math.abs(animatedStretch) * 0.08f
-                scaleX = 1f - kotlin.math.abs(animatedStretch) * 0.03f
+                scaleY = 1f + kotlin.math.abs(animatedStretch) * 0.07f
+                scaleX = 1f - kotlin.math.abs(animatedStretch) * 0.025f
                 translationY = -animatedStretch * 12f
             }
-            .clip(shape)
-            .background(palette.surfaceFillElevated)
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(listOf(palette.surfaceBorderTop, palette.surfaceBorderBottom)),
-                shape = shape
+            .then(
+                if (!tokens.reduceEffects) {
+                    Modifier.layeredGlassShadow(
+                        cornerRadius = tokens.sliderCornerRadius,
+                        ambientColor = palette.shadowAmbient,
+                        tightColor = palette.shadowTight,
+                        glowColor = fillColors.last().copy(alpha = fillFraction * 0.28f)
+                    )
+                } else Modifier
             )
+            .clip(shape)
+            .background(
+                if (useFallback) palette.fallbackFill else palette.sliderTrack
+            )
+            .background(
+                Brush.verticalGradient(
+                    0f to palette.specularGlow,
+                    0.26f to Color.Transparent,
+                    1f to Color.Transparent
+                )
+            )
+            .border(width = tokens.borderWidth, brush = borderBrush, shape = shape)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onVerticalDrag = { change, _ ->
@@ -654,30 +728,61 @@ private fun ElasticVerticalSlider(
                 )
             }
     ) {
+        // Bottom-to-top smooth gradient fill with glossy specular shine
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(fillFraction)
                 .align(Alignment.BottomCenter)
-                .background(Color.White.copy(alpha = if (palette.isDark) 0.9f else 0.95f))
+                .background(Brush.verticalGradient(colors = fillColors))
+                .drawBehind {
+                    // Subtle vertical glossy shine strip along the left edge
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            0f to Color.White.copy(alpha = 0.34f),
+                            0.24f to Color.White.copy(alpha = 0.08f),
+                            0.45f to Color.Transparent,
+                            1f to Color.Transparent
+                        )
+                    )
+                    // Crisp top meniscus highlight line
+                    val inset = 22.dp.toPx().coerceAtMost(size.width * 0.25f)
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.85f), Color.Transparent),
+                            startX = inset,
+                            endX = size.width - inset
+                        ),
+                        start = Offset(inset, 2.dp.toPx()),
+                        end = Offset(size.width - inset, 2.dp.toPx()),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
         )
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp),
+                .padding(bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "${(fillFraction * 100).roundToInt()}%",
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
+                color = if (fillFraction > 0.42f) Color(0xFF0F172A).copy(alpha = 0.72f) else palette.contentSecondary
+            )
+            Text(
+                text = "${(fillFraction * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelLarge,
                 color = if (fillFraction > 0.34f) Color(0xFF0F172A) else palette.contentPrimary
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (fillFraction > 0.22f) Color(0xFF0F172A) else palette.contentPrimary,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(26.dp)
             )
         }
     }

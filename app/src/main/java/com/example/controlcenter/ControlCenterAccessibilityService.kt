@@ -20,6 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
+import kotlin.math.roundToInt
 
 class ControlCenterAccessibilityService : AccessibilityService() {
 
@@ -75,7 +76,10 @@ class ControlCenterAccessibilityService : AccessibilityService() {
         }
         val container = (application as? GlassUiApplication)?.container ?: return
         val vm = ControlCenterViewModel(container.systemController)
-        manager.showPanel {
+        val currentSettings = settingsState.value
+        val blurPx = if (currentSettings.reduceEffects) 0 else (currentSettings.blurStrength * 84f).roundToInt()
+
+        manager.showPanel(blurRadiusPx = blurPx) {
             val settings by settingsState.collectAsState()
             val state by vm.state.collectAsState()
             GlassUITheme(
@@ -91,6 +95,9 @@ class ControlCenterAccessibilityService : AccessibilityService() {
                     state = state,
                     tileDensity = settings.tileDensity,
                     tileOrder = settings.tileOrder,
+                    wallpaperId = settings.homeWallpaperId,
+                    customWallpaperUri = settings.homeCustomWallpaperUri,
+                    isSystemOverlay = true,
                     onTileOrderChange = { newOrder ->
                         serviceScope?.launch {
                             container.settingsRepository.updateTileOrder(newOrder)
