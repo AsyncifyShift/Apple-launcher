@@ -35,9 +35,14 @@ class GlassQuickSettingsTileService : TileService() {
                     startActivityAndCollapse(pending)
                 }
             } else {
-                @Suppress("DEPRECATION")
-                runCatching { startActivityAndCollapse(intent) }
+                startLegacyActivityAndCollapse(intent)
             }
         }
+    }
+
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun startLegacyActivityAndCollapse(intent: Intent) {
+        runCatching { startActivityAndCollapse(intent) }
     }
 }

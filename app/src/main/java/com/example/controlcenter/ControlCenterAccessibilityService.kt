@@ -18,7 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
@@ -77,7 +76,7 @@ class ControlCenterAccessibilityService : AccessibilityService() {
         val container = (application as? GlassUiApplication)?.container ?: return
         val vm = ControlCenterViewModel(container.systemController)
         manager.showPanel {
-            val settings by settingsState.asStateFlow().collectAsState()
+            val settings by settingsState.collectAsState()
             val state by vm.state.collectAsState()
             GlassUITheme(
                 themeMode = settings.themeMode,
